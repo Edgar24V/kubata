@@ -1213,6 +1213,8 @@ public class ModalManager {
 
         modalStack.clear();
         modalPanes.clear();
+        minimizedDock.getChildren().clear();
+        updateMinimizedDock();
         currentLoadingModal = null;
         currentLoadingPane = null;
         resetModalPersistence();

@@ -62,7 +62,11 @@ public class AuthService {
         this.maintenanceModeService = maintenanceModeService;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = {
+            AuthenticationException.class,
+            MfaRequiredException.class,
+            PasswordChangeRequiredException.class
+    })
     public User authenticate(String email, String password, Integer mfaCode, String ip) {
         return authenticate(
                 email,
@@ -74,7 +78,11 @@ public class AuthService {
         );
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = {
+            AuthenticationException.class,
+            MfaRequiredException.class,
+            PasswordChangeRequiredException.class
+    })
     public User authenticate(String email,
                              String password,
                              Integer mfaCode,
@@ -83,7 +91,11 @@ public class AuthService {
         return authenticate(email, password, mfaCode, recoveryCode, ip, null);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = {
+            AuthenticationException.class,
+            MfaRequiredException.class,
+            PasswordChangeRequiredException.class
+    })
     public User authenticate(String email,
                              String password,
                              Integer mfaCode,

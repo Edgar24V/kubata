@@ -1,66 +1,89 @@
 package ao.allon.kubata.rh.ui.modal;
 
+import ao.allon.kubata.rh.ui.util.IconUtils;
+import javafx.animation.FadeTransition;
+import javafx.animation.ScaleTransition;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Separator;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TitledPane;
+import javafx.scene.control.Tooltip;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.*;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.util.Duration;
+import org.kordamp.ikonli.feather.Feather;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+
 /**
- * Classe para gerenciar modais utilizando apenas JMetro e componentes nativos JavaFX.
- * O AtlantaFX foi removido deste módulo.
+ * Gestor central dos modais do Kubata RH.
+ *
+ * <p>
+ * Todos os modais utilizam a mesma estrutura visual e funcional:
+ * cabeçalho, conteúdo responsivo, rodapé de acções, estados semânticos,
+ * atalhos de teclado, empilhamento pai → filho, minimizar/maximizar
+ * e suporte a conteúdo rolável.
+ * </p>
  */
 @Service
 public class ModalManager {
 
-    // Constantes para configurações padrão - Otimizado para JMetro
-    private static final String DEFAULT_DIALOG_STYLE =
-            "-fx-background-color: white;" +
-                    "-fx-background-radius: 8px;" +
-                    "-fx-border-radius: 8px;" +
-                    "-fx-border-color: #dee2e6;" +
-                    "-fx-border-width: 1px;" +
-                    "-fx-effect: dropshadow(three-pass-box, rgba(0,0,0,0.15), 20.0, 0.2, 0, 5);";
-
-    private static final String TITLE_STYLE = "-fx-font-size: 14pt; -fx-font-weight: bold; -fx-text-fill: #212529;";
+    private static final String DEFAULT_DIALOG_CLASS = "card-container";
+    private static final String TITLE_CLASS = "label-title";
     private static final Insets DEFAULT_MARGIN = new Insets(20);
     private static final Insets DEFAULT_PADDING = new Insets(20);
 
-    // Modal panes customizados (Substitutos do ModalPane do AtlantaFX)
-    private final JMetroModalPane modalPane = new JMetroModalPane();
-    private final JMetroModalPane modalPaneTop = new JMetroModalPane();
-    private final JMetroModalPane modalPaneTopmost = new JMetroModalPane();
+    private final Deque<ModalFrame> modalStack = new ArrayDeque<>();
+    private final List<JMetroModalPane> modalPanes = new ArrayList<>();
+    private final FlowPane minimizedDock = new FlowPane(Orientation.HORIZONTAL, 8, 8);
 
-    // Controle de persistência global
+    private StackPane attachedRoot;
     private boolean persistent = false;
+    private InternalModalBox currentLoadingModal;
+    private JMetroModalPane currentLoadingPane;
 
-    // Modal de loading atual
-    private Node currentLoadingModal;
-
-    /**
-     * Enum para definir tipos de modal
-     */
     public enum ModalType {
         DEFAULT, TOP, TOPMOST
     }
 
+    /** Semântica visual do modal. */
+    public enum ModalTone {
+        DEFAULT, INFO, SUCCESS, WARNING, DANGER
+    }
+
     /**
-     * Configurações para criação de modais
+     * Configuração fluente e retrocompatível do modal.
      */
     public static class ModalConfig {
         private String title = "";
+        private String subtitle = "";
         private boolean scrollable = false;
         private boolean resizable = true;
+        private boolean closeOnOverlayClick = true;
+        private boolean closeOnEscape = true;
         private int width = (int) Region.USE_PREF_SIZE;
         private int height = (int) Region.USE_PREF_SIZE;
         private int minWidth = -1;
@@ -70,84 +93,233 @@ public class ModalManager {
         private boolean showConfirmButtons = false;
         private String confirmText = "Confirmar";
         private String cancelText = "Cancelar";
-        private Runnable onConfirm = () -> {};
-        private Runnable onCancel = () -> {};
+        private String confirmStyleClass = "button-primary";
+        private String cancelStyleClass = "button-outlined";
+        private Feather headerIcon = null;
+        private ModalTone tone = ModalTone.DEFAULT;
+        private boolean showFooterDivider = true;
+        private String footerHint = "";
+        private Runnable onConfirm = () -> {
+        };
+        private Runnable onCancel = () -> {
+        };
         private ModalType modalType = ModalType.DEFAULT;
+        private boolean showWindowControls = true;
+        private boolean minimizable = true;
+        private boolean maximizable = true;
 
-        // Builder pattern methods
-        public ModalConfig title(String title) { this.title = title; return this; }
-        public ModalConfig scrollable(boolean scrollable) { this.scrollable = scrollable; return this; }
-        public ModalConfig resizable(boolean resizable) { this.resizable = resizable; return this; }
+        public ModalConfig title(String title) {
+            this.title = title == null ? "" : title;
+            return this;
+        }
+
+        public ModalConfig subtitle(String subtitle) {
+            this.subtitle = subtitle == null ? "" : subtitle;
+            return this;
+        }
+
+        public ModalConfig scrollable(boolean scrollable) {
+            this.scrollable = scrollable;
+            return this;
+        }
+
+        public ModalConfig resizable(boolean resizable) {
+            this.resizable = resizable;
+            return this;
+        }
+
+        public ModalConfig closeOnOverlayClick(boolean enabled) {
+            this.closeOnOverlayClick = enabled;
+            return this;
+        }
+
+        public ModalConfig closeOnEscape(boolean enabled) {
+            this.closeOnEscape = enabled;
+            return this;
+        }
+
         public ModalConfig autoSize() {
             this.width = (int) Region.USE_PREF_SIZE;
             this.height = (int) Region.USE_PREF_SIZE;
             return this;
         }
-        public ModalConfig size(int width, int height) { this.width = width; this.height = height; return this; }
-        public ModalConfig minSize(int width, int height) { this.minWidth = width; this.minHeight = height; return this; }
-        public ModalConfig maxSize(int width, int height) { this.maxWidth = width; this.maxHeight = height; return this; }
+
+        public ModalConfig size(int width, int height) {
+            this.width = width;
+            this.height = height;
+            return this;
+        }
+
+        public ModalConfig minSize(int width, int height) {
+            this.minWidth = width;
+            this.minHeight = height;
+            return this;
+        }
+
+        public ModalConfig maxSize(int width, int height) {
+            this.maxWidth = width;
+            this.maxHeight = height;
+            return this;
+        }
+
         public ModalConfig withConfirmButtons(String confirmText, String cancelText) {
             this.showConfirmButtons = true;
-            this.confirmText = confirmText;
-            this.cancelText = cancelText;
+            this.confirmText = confirmText == null ? "Confirmar" : confirmText;
+            this.cancelText = cancelText == null ? "Cancelar" : cancelText;
             return this;
         }
+
         public ModalConfig withConfirmButtons(String confirmText) {
             this.showConfirmButtons = true;
-            this.confirmText = confirmText;
+            this.confirmText = confirmText == null ? "Confirmar" : confirmText;
             return this;
         }
-        public ModalConfig onConfirm(Runnable onConfirm) { this.onConfirm = onConfirm; return this; }
-        public ModalConfig onCancel(Runnable onCancel) { this.onCancel = onCancel; return this; }
-        public ModalType getModalType() { return modalType; }
-        public ModalConfig modalType(ModalType type) { this.modalType = type; return this; }
+
+        public ModalConfig singleButton(String text) {
+            this.showConfirmButtons = true;
+            this.confirmText = text == null ? "OK" : text;
+            this.cancelText = "";
+            return this;
+        }
+
+        public ModalConfig confirmStyle(String styleClass) {
+            this.confirmStyleClass = styleClass == null ? "button-primary" : styleClass;
+            return this;
+        }
+
+        public ModalConfig cancelStyle(String styleClass) {
+            this.cancelStyleClass = styleClass == null ? "button-outlined" : styleClass;
+            return this;
+        }
+
+        public ModalConfig icon(Feather icon) {
+            this.headerIcon = icon;
+            return this;
+        }
+
+        public ModalConfig tone(ModalTone tone) {
+            this.tone = tone == null ? ModalTone.DEFAULT : tone;
+            return this;
+        }
+
+        public ModalConfig footerHint(String hint) {
+            this.footerHint = hint == null ? "" : hint;
+            return this;
+        }
+
+        public ModalConfig footerDivider(boolean visible) {
+            this.showFooterDivider = visible;
+            return this;
+        }
+
+        public ModalConfig onConfirm(Runnable onConfirm) {
+            this.onConfirm = onConfirm == null ? () -> {
+            } : onConfirm;
+            return this;
+        }
+
+        public ModalConfig onCancel(Runnable onCancel) {
+            this.onCancel = onCancel == null ? () -> {
+            } : onCancel;
+            return this;
+        }
+
+        public ModalConfig windowControls(boolean enabled) {
+            this.showWindowControls = enabled;
+            return this;
+        }
+
+        public ModalConfig minimizable(boolean enabled) {
+            this.minimizable = enabled;
+            return this;
+        }
+
+        public ModalConfig maximizable(boolean enabled) {
+            this.maximizable = enabled;
+            return this;
+        }
+
+        public ModalType getModalType() {
+            return modalType;
+        }
+
+        public ModalConfig modalType(ModalType type) {
+            this.modalType = type == null ? ModalType.DEFAULT : type;
+            return this;
+        }
     }
 
     public ModalManager() {
-        setupModalPanes();
+        // Os overlays são criados sob demanda para suportar nesting ilimitado.
     }
 
-    private void setupModalPanes() {
-        modalPane.setId("modalPane");
-        modalPaneTop.setId("modalPaneTop");
-        modalPaneTopmost.setId("modalPaneTopmost");
-    }
-
+    /**
+     * Liga os overlays ao StackPane raiz da aplicação.
+     */
     public void setRoot(StackPane stackPane) {
-        if (!stackPane.getChildren().contains(modalPane)) {
-            stackPane.getChildren().add(modalPane);
+        if (stackPane == null) {
+            return;
         }
-        if (!stackPane.getChildren().contains(modalPaneTop)) {
-            stackPane.getChildren().add(modalPaneTop);
+
+        if (attachedRoot != null && attachedRoot != stackPane) {
+            attachedRoot.getChildren().removeAll(modalPanes);
         }
-        if (!stackPane.getChildren().contains(modalPaneTopmost)) {
-            stackPane.getChildren().add(modalPaneTopmost);
+
+        attachedRoot = stackPane;
+
+        if (!stackPane.getChildren().contains(minimizedDock)) {
+            StackPane.setAlignment(minimizedDock, Pos.BOTTOM_RIGHT);
+            StackPane.setMargin(minimizedDock, new Insets(0, 18, 18, 18));
+            minimizedDock.getStyleClass().add("kubata-modal-minimized-dock");
+            stackPane.getChildren().add(minimizedDock);
         }
+
+        for (JMetroModalPane pane : modalPanes) {
+            if (!stackPane.getChildren().contains(pane)) {
+                stackPane.getChildren().add(pane);
+            }
+        }
+
+        updateMinimizedDock();
+        bringTopModalToFront();
     }
 
     public void setPersistent(boolean persistent) {
         this.persistent = persistent;
+        for (JMetroModalPane pane : modalPanes) {
+            pane.setPersistent(persistent);
+        }
     }
 
-    // ============ MÉTODOS DE CARREGAMENTO (TASK) ============
+    // ---------------------------------------------------------------------
+    // Loading
+    // ---------------------------------------------------------------------
 
     public void showLoadingModal(Task<?> task, String title, String message) {
         showLoadingModal(task, title, message, ModalType.DEFAULT);
     }
 
-    public void showLoadingModal(Task<?> task, String title, String message, ModalType modalType) {
-        JMetroModalPane targetPane = getModalPane(modalType);
+    public void showLoadingModal(Task<?> task,
+            String title,
+            String message,
+            ModalType modalType) {
+        JMetroModalPane targetPane = createModalPane(modalType);
         targetPane.setPersistent(true);
 
         VBox loadingContent = createLoadingContent(title, message, task);
-        InternalModalBox loadingModal = new InternalModalBox(targetPane);
-        loadingModal.setPrefSize(350, 180);
+        targetPane.setCloseAction(() -> closeModalPane(targetPane));
+        InternalModalBox loadingModal = new InternalModalBox(targetPane, true, true);
+        loadingModal.setPrefSize(410, 230);
         loadingModal.addContent(loadingContent);
 
         currentLoadingModal = loadingModal;
+        currentLoadingPane = targetPane;
         targetPane.show(loadingModal);
+        animateIn(loadingModal);
 
-        setupTaskHandlers(task, targetPane);
+        if (task != null) {
+            setupTaskHandlers(task, targetPane);
+        }
     }
 
     public void showLoadingModal(String title, String message) {
@@ -155,36 +327,30 @@ public class ModalManager {
     }
 
     public void showLoadingModal(String title, String message, ModalType modalType) {
-        JMetroModalPane targetPane = getModalPane(modalType);
-        targetPane.setPersistent(true);
-
-        VBox loadingContent = createLoadingContent(title, message, null);
-        InternalModalBox loadingModal = new InternalModalBox(targetPane);
-        loadingModal.setPrefSize(350, 180);
-        loadingModal.addContent(loadingContent);
-
-        currentLoadingModal = loadingModal;
-        targetPane.show(loadingModal);
+        showLoadingModal(null, title, message, modalType);
     }
 
     private VBox createLoadingContent(String title, String message, Task<?> task) {
-        VBox content = new VBox(15);
-        content.setPadding(new Insets(25));
+        VBox content = new VBox(14);
+        content.setPadding(new Insets(18, 6, 6, 6));
         content.setAlignment(Pos.CENTER);
 
-        if (title != null && !title.isEmpty()) {
-            Label titleLabel = new Label(title);
-            titleLabel.setStyle(TITLE_STYLE);
-            content.getChildren().add(titleLabel);
-        }
+        Label icon = new Label("", IconUtils.icon(Feather.LOADER, 26));
 
-        Label messageLabel = new Label(message != null ? message : "A carregar...");
+        Label titleLabel = new Label(
+                title == null || title.isBlank() ? "A processar..." : title);
+        titleLabel.getStyleClass().add(TITLE_CLASS);
+
+        Label messageLabel = new Label(
+                message == null || message.isBlank() ? "Aguarde enquanto a operação é executada." : message);
         messageLabel.setWrapText(true);
+        messageLabel.setMaxWidth(340);
         messageLabel.setAlignment(Pos.CENTER);
-        content.getChildren().add(messageLabel);
+        messageLabel.getStyleClass().add("text-muted");
 
         ProgressBar progressBar = new ProgressBar();
-        progressBar.setPrefWidth(280);
+        progressBar.setPrefWidth(320);
+        progressBar.setMaxWidth(Double.MAX_VALUE);
 
         if (task != null) {
             progressBar.progressProperty().bind(task.progressProperty());
@@ -192,310 +358,852 @@ public class ModalManager {
             progressBar.setProgress(ProgressBar.INDETERMINATE_PROGRESS);
         }
 
-        content.getChildren().add(progressBar);
+        VBox.setVgrow(progressBar, Priority.NEVER);
+
+        content.getChildren().addAll(icon, titleLabel, messageLabel, progressBar);
+
+        if (task != null) {
+            HBox actions = new HBox(8);
+            actions.setAlignment(Pos.CENTER);
+
+            Button cancel = new Button(
+                    "Cancelar",
+                    IconUtils.icon(Feather.X, 12));
+            cancel.getStyleClass().add("button-outlined");
+            cancel.setOnAction(e -> {
+                if (!task.isDone()) {
+                    task.cancel();
+                }
+            });
+
+            actions.getChildren().add(cancel);
+            content.getChildren().add(actions);
+        }
 
         return content;
     }
 
     private void setupTaskHandlers(Task<?> task, JMetroModalPane targetPane) {
-        task.setOnSucceeded(event -> {
-            Platform.runLater(() -> {
-                targetPane.hide();
-                currentLoadingModal = null;
-            });
-        });
-
+        task.setOnSucceeded(event -> closeLoading(targetPane));
         task.setOnFailed(event -> {
-            Platform.runLater(() -> {
-                targetPane.hide();
-                currentLoadingModal = null;
-                Throwable exception = task.getException();
-                showErrorModal("Erro", "Ocorreu um erro no processamento: " + exception.getMessage());
-            });
+            closeLoading(targetPane);
+            Throwable exception = task.getException();
+            Platform.runLater(() -> showErrorModal(
+                    "Erro no processamento",
+                    "A operação não pôde ser concluída.",
+                    exception));
         });
+        task.setOnCancelled(event -> closeLoading(targetPane));
 
-        task.setOnCancelled(event -> {
-            Platform.runLater(() -> {
-                targetPane.hide();
-                currentLoadingModal = null;
-            });
-        });
-
-        new Thread(task).start();
+        Thread worker = new Thread(task, "kubata-rh-modal-task");
+        worker.setDaemon(true);
+        worker.start();
     }
 
-    public void showErrorModal(String title, String message) {
-        VBox errorContent = new VBox(15);
-        errorContent.setPadding(new Insets(25));
-        errorContent.setAlignment(Pos.CENTER);
-
-        Label titleLabel = new Label(title);
-        titleLabel.setStyle(TITLE_STYLE + " -fx-text-fill: #dc3545;"); // Danger color
-
-        Label messageLabel = new Label(message);
-        messageLabel.setWrapText(true);
-        messageLabel.setAlignment(Pos.CENTER);
-
-        Button okButton = new Button("OK");
-        okButton.setPrefWidth(100);
-        okButton.setOnAction(e -> hideModal());
-
-        errorContent.getChildren().addAll(titleLabel, messageLabel, okButton);
-
-        showModal(errorContent, new ModalConfig()
-                .modalType(ModalType.DEFAULT));
+    private void closeLoading(JMetroModalPane targetPane) {
+        Platform.runLater(() -> {
+            closeModalPane(targetPane);
+            currentLoadingModal = null;
+            currentLoadingPane = null;
+            resetModalPersistence();
+        });
     }
 
     public void hideLoadingModal() {
-        if (currentLoadingModal != null) {
-            modalPane.hide();
-            modalPaneTop.hide();
-            modalPaneTopmost.hide();
-            currentLoadingModal = null;
+        if (currentLoadingPane != null) {
+            closeModalPane(currentLoadingPane);
         }
+        currentLoadingModal = null;
+        currentLoadingPane = null;
+        resetModalPersistence();
     }
 
-    // ============ MÉTODOS PRINCIPAIS DE MODAL ============
+    // ---------------------------------------------------------------------
+    // Main API
+    // ---------------------------------------------------------------------
 
     public void showModal(Node content, ModalConfig config) {
-        JMetroModalPane targetPane = getModalPane(config.modalType);
+        if (content == null) {
+            throw new IllegalArgumentException("O conteúdo do modal não pode ser nulo.");
+        }
+
+        ModalConfig safeConfig = config == null ? new ModalConfig() : config;
+        JMetroModalPane targetPane = createModalPane(safeConfig.modalType);
         targetPane.setPersistent(persistent);
 
-        if (config.scrollable) {
-            showScrollableModal(targetPane, content, config);
-        } else {
-            showStandardModal(targetPane, content, config);
+        showStandardModal(targetPane, content, safeConfig);
+    }
+
+    private JMetroModalPane createModalPane(ModalType type) {
+        JMetroModalPane pane = new JMetroModalPane();
+
+        String layer = type == null
+                ? "default"
+                : type.name().toLowerCase();
+
+        pane.setId("modalPane-" + (modalPanes.size() + 1));
+        pane.getStyleClass().add("kubata-modal-layer-" + layer);
+        pane.setPersistent(persistent);
+
+        modalPanes.add(pane);
+        modalStack.push(new ModalFrame(
+                pane,
+                type == null ? ModalType.DEFAULT : type));
+
+        if (attachedRoot != null && !attachedRoot.getChildren().contains(pane)) {
+            attachedRoot.getChildren().add(pane);
+        }
+
+        return pane;
+    }
+
+    private void closeModalPane(JMetroModalPane pane) {
+        if (pane == null) {
+            return;
+        }
+
+        ModalFrame frame = findFrame(pane);
+        pane.hide();
+
+        if (frame != null) {
+            modalStack.remove(frame);
+            removeMinimizedFrame(frame);
+        }
+
+        modalPanes.remove(pane);
+
+        if (attachedRoot != null) {
+            attachedRoot.getChildren().remove(pane);
+        }
+
+        updateMinimizedDock();
+        bringTopModalToFront();
+        resetModalPersistence();
+    }
+
+    private void bringTopModalToFront() {
+        ModalFrame top = modalStack.stream()
+                .filter(frame -> !frame.minimized)
+                .findFirst()
+                .orElse(null);
+
+        if (top != null) {
+            top.pane.setMouseTransparent(false);
+            top.pane.setVisible(true);
+            top.pane.setManaged(true);
+            top.pane.toFront();
         }
     }
 
-    private JMetroModalPane getModalPane(ModalType type) {
-        return switch (type) {
-            case TOP -> modalPaneTop;
-            case TOPMOST -> modalPaneTopmost;
-            default -> modalPane;
-        };
+    public int getModalDepth() {
+        return modalStack.size();
     }
 
-    private void showStandardModal(JMetroModalPane targetPane, Node content, ModalConfig config) {
-        VBox dialogContent = new VBox(20);
-        dialogContent.setPadding(DEFAULT_PADDING);
-
-        if (!config.title.isEmpty()) {
-            HBox header = createHeader(config.title, targetPane);
-            dialogContent.getChildren().add(header);
-        }
-
-        prepareContentForDialog(content);
-        dialogContent.getChildren().add(content);
-
-        if (config.showConfirmButtons) {
-            HBox buttons = createConfirmationButtons(config.confirmText, config.cancelText,
-                    config.onConfirm, config.onCancel);
-            dialogContent.getChildren().add(buttons);
-        }
-
-        InternalModalBox dialog = new InternalModalBox(targetPane);
-        StackPane.setMargin(dialog, DEFAULT_MARGIN);
-        configureInternalDialogSize(dialog, config);
-        dialog.addContent(dialogContent);
-        targetPane.show(dialog);
+    public boolean hasOpenModal() {
+        return !modalStack.isEmpty();
     }
 
-    private void showScrollableModal(JMetroModalPane targetPane, Node content, ModalConfig config) {
+    private void showStandardModal(JMetroModalPane targetPane,
+            Node content,
+            ModalConfig config) {
         VBox dialogContent = new VBox();
+        dialogContent.setFillWidth(true);
 
-        if (!config.title.isEmpty()) {
-            HBox header = createHeader(config.title, targetPane);
-            dialogContent.getChildren().add(header);
+        if (!config.title.isBlank() || !config.subtitle.isBlank() || config.headerIcon != null) {
+            dialogContent.getChildren().add(
+                    createHeader(config, targetPane));
         }
 
-        VBox contentWrapper = new VBox(20);
+        VBox contentWrapper = new VBox();
         contentWrapper.setPadding(DEFAULT_PADDING);
-
+        contentWrapper.setFillWidth(true);
         prepareContentForDialog(content);
         contentWrapper.getChildren().add(content);
 
         ScrollPane scrollPane = new ScrollPane(contentWrapper);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollPane.setFitToHeight(false);
         scrollPane.setFitToWidth(true);
-        scrollPane.setFitToHeight(true);
+        scrollPane.setPannable(true);
+        scrollPane.getStyleClass().add("kubata-modal-scroll");
+        scrollPane.setMinHeight(0);
+        scrollPane.setMinWidth(0);
 
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
         dialogContent.getChildren().add(scrollPane);
 
         if (config.showConfirmButtons) {
-            HBox buttons = createConfirmationButtons(config.confirmText, config.cancelText,
-                    config.onConfirm, config.onCancel);
-            dialogContent.getChildren().add(buttons);
+            if (config.showFooterDivider) {
+                Separator separator = new Separator();
+                separator.getStyleClass().add("kubata-modal-separator");
+                dialogContent.getChildren().add(separator);
+            }
+
+            HBox buttons = createConfirmationButtons(config, targetPane);
+
+            VBox footer = new VBox(8);
+            footer.getStyleClass().add("kubata-modal-footer");
+            footer.setPadding(new Insets(12, 20, 16, 20));
+
+            if (!config.footerHint.isBlank()) {
+                Label hint = new Label(config.footerHint);
+                hint.getStyleClass().add("text-muted");
+                hint.setWrapText(true);
+                footer.getChildren().add(hint);
+            }
+
+            footer.getChildren().add(buttons);
+            dialogContent.getChildren().add(footer);
         }
 
-        InternalModalBox dialog = new InternalModalBox(targetPane);
+        targetPane.setCloseAction(() -> closeModalPane(targetPane));
+
+        InternalModalBox dialog = new InternalModalBox(
+                targetPane,
+                config.closeOnEscape,
+                true);
+        dialog.setOnMouseClicked(event -> event.consume());
+
         StackPane.setMargin(dialog, DEFAULT_MARGIN);
         configureInternalDialogSize(dialog, config);
         dialog.addContent(dialogContent);
+
+        ModalFrame frame = findFrame(targetPane);
+        if (frame != null) {
+            frame.dialog = dialog;
+            frame.config = config;
+            frame.title = config.title == null || config.title.isBlank()
+                    ? "Kubata RH"
+                    : config.title;
+            frame.normalWidth = dialog.getPrefWidth();
+            frame.normalHeight = dialog.getPrefHeight();
+        }
+
+        targetPane.configureOverlayDismiss(config.closeOnOverlayClick);
         targetPane.show(dialog);
+        animateIn(dialog);
     }
 
-    private HBox createHeader(String title, JMetroModalPane targetPane) {
-        HBox header = new HBox();
+    private HBox createHeader(ModalConfig config, JMetroModalPane targetPane) {
+        HBox header = new HBox(10);
+        header.getStyleClass().add("kubata-modal-header");
         header.setAlignment(Pos.CENTER_LEFT);
-        header.setPadding(new Insets(0, 0, 10, 0));
-        header.setStyle("-fx-border-color: #dee2e6; -fx-border-width: 0 0 1px 0;");
+        header.setPadding(new Insets(12, 16, 12, 16));
 
-        Label titleLabel = createTitleLabel(title);
-        HBox.setHgrow(titleLabel, Priority.ALWAYS);
-        
+        Node icon = createHeaderIcon(config);
+        if (icon != null) {
+            header.getChildren().add(icon);
+        }
+
+        VBox titles = new VBox(2);
+        titles.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(titles, Priority.ALWAYS);
+
+        if (!config.title.isBlank()) {
+            Label titleLabel = createTitleLabel(config.title);
+            titleLabel.getStyleClass().add("kubata-modal-title");
+            titles.getChildren().add(titleLabel);
+        }
+
+        if (!config.subtitle.isBlank()) {
+            Label subtitle = new Label(config.subtitle);
+            subtitle.getStyleClass().add("kubata-modal-subtitle");
+            subtitle.setWrapText(true);
+            titles.getChildren().add(subtitle);
+        }
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        
-        Button closeButton = new Button("✕");
-        closeButton.setStyle("-fx-background-color: transparent; -fx-text-fill: #6c757d; -fx-font-weight: bold;");
-        closeButton.setOnAction(e -> targetPane.hide());
 
-        header.getChildren().addAll(titleLabel, spacer, closeButton);
+        header.getChildren().addAll(titles, spacer);
+
+        if (config.showWindowControls) {
+            if (config.minimizable) {
+                Button minimizeButton = createWindowControl(
+                        Feather.MINUS,
+                        "Minimizar",
+                        "kubata-modal-window-control",
+                        () -> minimizeModal(targetPane));
+                header.getChildren().add(minimizeButton);
+            }
+
+            if (config.maximizable) {
+                Button maximizeButton = createWindowControl(
+                        Feather.MAXIMIZE_2,
+                        "Maximizar",
+                        "kubata-modal-window-control",
+                        () -> toggleMaximizeModal(targetPane));
+                header.getChildren().add(maximizeButton);
+
+                ModalFrame frame = findFrame(targetPane);
+                if (frame != null) {
+                    frame.maximizeButton = maximizeButton;
+                }
+            }
+
+            Button closeButton = createWindowControl(
+                    Feather.X,
+                    "Fechar",
+                    "kubata-modal-window-control-danger",
+                    () -> closeModalPane(targetPane));
+            header.getChildren().add(closeButton);
+        }
+
+        header.setOnMouseClicked(event -> {
+            if (event.getClickCount() == 2
+                    && config.showWindowControls
+                    && config.maximizable) {
+                toggleMaximizeModal(targetPane);
+                event.consume();
+            }
+        });
+
         return header;
+    }
+
+    private Button createWindowControl(Feather icon,
+            String accessibleText,
+            String styleClass,
+            Runnable action) {
+        Button button = new Button("", IconUtils.icon(icon, 13));
+        button.setAccessibleText(accessibleText);
+        button.setFocusTraversable(false);
+        button.getStyleClass().addAll("button-icon", "flat", styleClass);
+        button.setOnAction(event -> {
+            action.run();
+            event.consume();
+        });
+        return button;
+    }
+
+    private Node createHeaderIcon(ModalConfig config) {
+        Feather icon = config.headerIcon;
+        if (icon == null) {
+            icon = switch (config.tone) {
+                case INFO -> Feather.INFO;
+                case SUCCESS -> Feather.CHECK_CIRCLE;
+                case WARNING -> Feather.ALERT_TRIANGLE;
+                case DANGER -> Feather.ALERT_OCTAGON;
+                default -> Feather.LAYERS;
+            };
+        }
+
+        String toneClass = switch (config.tone) {
+            case INFO -> "kubata-modal-icon-info";
+            case SUCCESS -> "kubata-modal-icon-success";
+            case WARNING -> "kubata-modal-icon-warning";
+            case DANGER -> "kubata-modal-icon-danger";
+            default -> "kubata-modal-icon-default";
+        };
+
+        Label wrapper = new Label("", IconUtils.icon(icon, 15));
+        wrapper.getStyleClass().addAll("kubata-modal-icon", toneClass);
+        return wrapper;
     }
 
     private void prepareContentForDialog(Node content) {
         if (content instanceof Region region) {
-            region.setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
+            region.setMaxWidth(Double.MAX_VALUE);
+            region.setMaxHeight(Double.MAX_VALUE);
             VBox.setVgrow(region, Priority.ALWAYS);
             HBox.setHgrow(region, Priority.ALWAYS);
         }
     }
 
-    private void configureInternalDialogSize(InternalModalBox dialog, ModalConfig config) {
+    private void configureInternalDialogSize(InternalModalBox dialog,
+            ModalConfig config) {
         if (config.width > 0 && config.height > 0) {
             dialog.setPrefSize(config.width, config.height);
         }
 
-        if (config.minWidth > 0 && config.minHeight > 0) {
-            dialog.setMinSize(config.minWidth, config.minHeight);
+        if (config.minWidth > 0) {
+            dialog.setMinWidth(config.minWidth);
+        }
+        if (config.minHeight > 0) {
+            dialog.setMinHeight(config.minHeight);
         }
 
-        if (!config.resizable) {
-            dialog.setMaxSize(config.width > 0 ? config.width : Region.USE_PREF_SIZE,
-                              config.height > 0 ? config.height : Region.USE_PREF_SIZE);
-        } else if (config.maxWidth > 0 && config.maxHeight > 0) {
-            dialog.setMaxSize(config.maxWidth, config.maxHeight);
+        if (config.maxWidth > 0) {
+            dialog.setMaxWidth(config.maxWidth);
+        } else if (!config.resizable) {
+            dialog.setMaxWidth(config.width > 0 ? config.width : Region.USE_PREF_SIZE);
         } else {
-            dialog.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+            dialog.setMaxWidth(Region.USE_PREF_SIZE);
+        }
+
+        if (config.maxHeight > 0) {
+            dialog.setMaxHeight(config.maxHeight);
+        } else if (!config.resizable) {
+            dialog.setMaxHeight(config.height > 0 ? config.height : Region.USE_PREF_SIZE);
+        } else {
+            dialog.setMaxHeight(Region.USE_PREF_SIZE);
         }
     }
 
     private Label createTitleLabel(String title) {
         Label titleLabel = new Label(title);
-        titleLabel.setStyle(TITLE_STYLE);
+        titleLabel.getStyleClass().add(TITLE_CLASS);
         return titleLabel;
     }
 
-    private HBox createConfirmationButtons(String confirmText, String cancelText,
-                                           Runnable onConfirm, Runnable onCancel) {
-        HBox buttonBox = new HBox();
-        buttonBox.setAlignment(Pos.BOTTOM_RIGHT);
-        buttonBox.setSpacing(15);
-        buttonBox.setPadding(new Insets(10, 0, 0, 0));
+    private ModalFrame findFrame(JMetroModalPane pane) {
+        return modalStack.stream()
+                .filter(frame -> frame.pane == pane)
+                .findFirst()
+                .orElse(null);
+    }
 
-        Button cancelButton = new Button(cancelText);
-        cancelButton.setOnAction(event -> {
-            if (onCancel != null) onCancel.run();
-            hideModal();
+    private void minimizeModal(JMetroModalPane pane) {
+        ModalFrame frame = findFrame(pane);
+        if (frame == null || frame.minimized) {
+            return;
+        }
+
+        frame.minimized = true;
+        pane.setVisible(false);
+        pane.setManaged(false);
+        pane.setMouseTransparent(true);
+
+        createMinimizedDockItem(frame);
+        updateMinimizedDock();
+        bringTopModalToFront();
+    }
+
+    private void restoreModal(JMetroModalPane pane) {
+        ModalFrame frame = findFrame(pane);
+        if (frame == null) {
+            return;
+        }
+
+        frame.minimized = false;
+        pane.setMouseTransparent(false);
+        pane.setVisible(true);
+        pane.setManaged(true);
+
+        removeMinimizedFrame(frame);
+        updateMinimizedDock();
+        pane.toFront();
+
+        Platform.runLater(() -> {
+            if (frame.dialog != null) {
+                frame.dialog.requestFocus();
+            }
         });
+    }
 
-        Button confirmButton = new Button(confirmText);
-        confirmButton.setStyle("-fx-background-color: #007bff; -fx-text-fill: white;");
+    private void toggleMaximizeModal(JMetroModalPane pane) {
+        ModalFrame frame = findFrame(pane);
+        if (frame == null || frame.dialog == null) {
+            return;
+        }
+
+        if (frame.maximized) {
+            restoreMaximizedSize(frame);
+        } else {
+            maximizeModal(frame);
+        }
+    }
+
+    private void maximizeModal(ModalFrame frame) {
+        if (attachedRoot == null) {
+            return;
+        }
+
+        double width = Math.max(520, attachedRoot.getLayoutBounds().getWidth() - 48);
+        double height = Math.max(320, attachedRoot.getLayoutBounds().getHeight() - 48);
+
+        if (frame.dialog.getWidth() > 0) {
+            frame.normalWidth = frame.dialog.getWidth();
+        } else if (frame.config != null && frame.config.width > 0) {
+            frame.normalWidth = frame.config.width;
+        }
+
+        if (frame.dialog.getHeight() > 0) {
+            frame.normalHeight = frame.dialog.getHeight();
+        } else if (frame.config != null && frame.config.height > 0) {
+            frame.normalHeight = frame.config.height;
+        }
+
+        frame.dialog.getStyleClass().add("kubata-modal-dialog-maximized");
+        frame.dialog.setMinWidth(420);
+        frame.dialog.setMinHeight(260);
+        frame.dialog.setMaxWidth(width);
+        frame.dialog.setMaxHeight(height);
+        frame.dialog.setPrefWidth(width);
+        frame.dialog.setPrefHeight(height);
+
+        frame.maximized = true;
+        updateMaximizeButton(frame);
+    }
+
+    private void restoreMaximizedSize(ModalFrame frame) {
+        if (frame.dialog == null) {
+            return;
+        }
+
+        frame.dialog.getStyleClass().remove("kubata-modal-dialog-maximized");
+
+        if (frame.config != null) {
+            configureInternalDialogSize(frame.dialog, frame.config);
+        }
+
+        if (frame.normalWidth > 0) {
+            frame.dialog.setPrefWidth(frame.normalWidth);
+        }
+
+        if (frame.normalHeight > 0) {
+            frame.dialog.setPrefHeight(frame.normalHeight);
+        }
+
+        frame.maximized = false;
+        updateMaximizeButton(frame);
+    }
+
+    private void updateMaximizeButton(ModalFrame frame) {
+        if (frame.maximizeButton == null) {
+            return;
+        }
+
+        frame.maximizeButton.setGraphic(
+                IconUtils.icon(
+                        frame.maximized ? Feather.MINIMIZE_2 : Feather.MAXIMIZE_2,
+                        13));
+        frame.maximizeButton.setAccessibleText(
+                frame.maximized ? "Restaurar tamanho" : "Maximizar");
+    }
+
+    private void createMinimizedDockItem(ModalFrame frame) {
+        if (frame.dockItem != null) {
+            return;
+        }
+
+        HBox item = new HBox(4);
+        item.setAlignment(Pos.CENTER_LEFT);
+        item.getStyleClass().add("kubata-modal-minimized-item");
+
+        Button restore = new Button(
+                frame.title,
+                IconUtils.icon(frame.maximized ? Feather.MINIMIZE_2 : Feather.MAXIMIZE_2, 11));
+        restore.setTooltip(new Tooltip("Restaurar " + frame.title));
+        restore.setAccessibleText("Restaurar " + frame.title);
+        restore.getStyleClass().addAll("button-icon", "flat", "kubata-modal-minimized-restore");
+        restore.setOnAction(event -> restoreModal(frame.pane));
+
+        Button close = new Button(
+                "",
+                IconUtils.icon(Feather.X, 11));
+        close.setTooltip(new Tooltip("Fechar " + frame.title));
+        close.setAccessibleText("Fechar " + frame.title);
+        close.getStyleClass().addAll("button-icon", "flat", "kubata-modal-minimized-close");
+        close.setOnAction(event -> closeModalPane(frame.pane));
+
+        HBox.setHgrow(restore, Priority.ALWAYS);
+        item.getChildren().addAll(restore, close);
+
+        frame.dockItem = item;
+        minimizedDock.getChildren().add(item);
+    }
+
+    private void removeMinimizedFrame(ModalFrame frame) {
+        if (frame != null && frame.dockItem != null) {
+            minimizedDock.getChildren().remove(frame.dockItem);
+            frame.dockItem = null;
+        }
+    }
+
+    private void updateMinimizedDock() {
+        minimizedDock.setManaged(!minimizedDock.getChildren().isEmpty());
+        minimizedDock.setVisible(!minimizedDock.getChildren().isEmpty());
+    }
+
+    private HBox createConfirmationButtons(ModalConfig config,
+            JMetroModalPane targetPane) {
+        HBox buttonBox = new HBox(8);
+        buttonBox.setAlignment(Pos.CENTER_RIGHT);
+
+        Button confirmButton = new Button(
+                config.confirmText,
+                IconUtils.icon(
+                        config.tone == ModalTone.DANGER
+                                ? Feather.TRASH_2
+                                : Feather.CHECK,
+                        12));
+        confirmButton.getStyleClass().add(config.confirmStyleClass);
+        confirmButton.setDefaultButton(true);
         confirmButton.setOnAction(event -> {
-            if (onConfirm != null) onConfirm.run();
-            hideModal();
+            closeModalPane(targetPane);
+            try {
+                config.onConfirm.run();
+            } catch (Exception e) {
+                Platform.runLater(() -> alert(
+                        "Erro inesperado",
+                        e.getMessage(),
+                        "error",
+                        e));
+            }
         });
 
-        buttonBox.getChildren().addAll(cancelButton, confirmButton);
+        if (config.cancelText != null && !config.cancelText.isBlank()) {
+            Button cancelButton = new Button(
+                    config.cancelText,
+                    IconUtils.icon(Feather.X, 12));
+            cancelButton.getStyleClass().add(config.cancelStyleClass);
+            cancelButton.setOnAction(event -> {
+                config.onCancel.run();
+                closeModalPane(targetPane);
+            });
+            buttonBox.getChildren().add(cancelButton);
+        }
+
+        buttonBox.getChildren().add(confirmButton);
         return buttonBox;
     }
 
+    private void resetModalPersistence() {
+        for (JMetroModalPane pane : modalPanes) {
+            pane.setPersistent(persistent);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Convenience API
+    // ---------------------------------------------------------------------
+
     public void showModalSimple(Node content, String title) {
-        ModalConfig config = new ModalConfig().title(title);
-        showModal(content, config);
+        showModal(
+                content,
+                new ModalConfig()
+                        .title(title)
+                        .icon(Feather.LAYERS));
     }
 
     public void showScrollable(Node content, String title) {
-        ModalConfig config = new ModalConfig().title(title).scrollable(true);
-        showModal(content, config);
+        showModal(
+                content,
+                new ModalConfig()
+                        .title(title)
+                        .scrollable(true)
+                        .icon(Feather.FILE_TEXT));
     }
 
-    public void showConfirmModal(Node content, String title, Runnable onConfirm, Runnable onCancel) {
-        ModalConfig config = new ModalConfig()
-                .title(title)
-                .withConfirmButtons("Confirmar", "Cancelar")
-                .onConfirm(onConfirm)
-                .onCancel(onCancel);
-        showModal(content, config);
+    public void showConfirmModal(Node content,
+            String title,
+            Runnable onConfirm,
+            Runnable onCancel) {
+        showModal(
+                content,
+                new ModalConfig()
+                        .title(title)
+                        .icon(Feather.HELP_CIRCLE)
+                        .withConfirmButtons("Confirmar", "Cancelar")
+                        .onConfirm(onConfirm)
+                        .onCancel(onCancel));
     }
 
-    public void info(String title, String message) {
-        VBox infoContent = new VBox(15);
-        infoContent.setPadding(new Insets(25));
-        infoContent.setAlignment(Pos.CENTER);
+    public void showConfirmModal(Node content,
+            String title,
+            Runnable onConfirm,
+            Runnable onCancel,
+            ModalConfig baseConfig) {
+        ModalConfig config = baseConfig == null ? new ModalConfig() : baseConfig;
+        showModal(
+                content,
+                config
+                        .title(title)
+                        .withConfirmButtons("Confirmar", "Cancelar")
+                        .onConfirm(onConfirm)
+                        .onCancel(onCancel));
+    }
 
-        Label titleLabel = new Label(title);
-        titleLabel.setStyle(TITLE_STYLE + " -fx-text-fill: #17a2b8;"); // Info color
+    public void showConfirm(String title,
+            String message,
+            Runnable onConfirm) {
+        VBox content = new VBox(10);
+        content.setPadding(new Insets(4, 0, 4, 0));
 
         Label messageLabel = new Label(message);
         messageLabel.setWrapText(true);
-        messageLabel.setAlignment(Pos.CENTER);
+        messageLabel.getStyleClass().add("kubata-modal-message");
 
-        Button okButton = new Button("OK");
-        okButton.setPrefWidth(100);
-        okButton.setOnAction(e -> hideModal());
+        content.getChildren().add(messageLabel);
 
-        infoContent.getChildren().addAll(titleLabel, messageLabel, okButton);
+        showConfirmModal(content, title, onConfirm, null);
+    }
 
-        showModal(infoContent, new ModalConfig()
-                .modalType(ModalType.DEFAULT));
+    public void info(String title, String message) {
+        showMessageModal(title, message, ModalTone.INFO, Feather.INFO);
+    }
+
+    public void success(String title, String message) {
+        showMessageModal(title, message, ModalTone.SUCCESS, Feather.CHECK_CIRCLE);
+    }
+
+    public void warning(String title, String message) {
+        showMessageModal(title, message, ModalTone.WARNING, Feather.ALERT_TRIANGLE);
+    }
+
+    public void danger(String title, String message) {
+        showMessageModal(title, message, ModalTone.DANGER, Feather.ALERT_OCTAGON);
+    }
+
+    private void showMessageModal(String title,
+            String message,
+            ModalTone tone,
+            Feather icon) {
+        VBox content = new VBox(12);
+        content.setPadding(new Insets(4, 0, 4, 0));
+
+        Label messageLabel = new Label(message);
+        messageLabel.setWrapText(true);
+        messageLabel.setMaxWidth(620);
+        messageLabel.getStyleClass().add("kubata-modal-message");
+
+        content.getChildren().add(messageLabel);
+
+        showModal(
+                content,
+                new ModalConfig()
+                        .title(title)
+                        .icon(icon)
+                        .tone(tone)
+                        .singleButton("OK")
+                        .confirmStyle("button-primary")
+                        .cancelStyle("button-outlined"));
+    }
+
+    public void showErrorModal(String title,
+            String message,
+            Throwable exception) {
+        VBox content = new VBox(12);
+        content.setPadding(new Insets(4, 0, 4, 0));
+
+        Label messageLabel = new Label(message);
+        messageLabel.setWrapText(true);
+        messageLabel.getStyleClass().add("kubata-modal-message");
+        content.getChildren().add(messageLabel);
+
+        if (exception != null) {
+            TitledPane details = new TitledPane();
+            details.setText("Ver detalhes técnicos");
+            details.setExpanded(false);
+
+            TextArea stackTrace = new TextArea(getStackTrace(exception));
+            stackTrace.setEditable(false);
+            stackTrace.setWrapText(false);
+            stackTrace.setPrefRowCount(8);
+            stackTrace.setPrefColumnCount(70);
+            stackTrace.getStyleClass().add("kubata-modal-stacktrace");
+
+            Button copy = new Button(
+                    "Copiar detalhes",
+                    IconUtils.icon(Feather.COPY, 12));
+            copy.getStyleClass().add("button-outlined");
+            copy.setOnAction(e -> {
+                ClipboardContent clipboard = new ClipboardContent();
+                clipboard.putString(stackTrace.getText());
+                Clipboard.getSystemClipboard().setContent(clipboard);
+            });
+
+            VBox detailsBox = new VBox(8, stackTrace, copy);
+            details.setContent(detailsBox);
+            content.getChildren().add(details);
+        }
+
+        showModal(
+                content,
+                new ModalConfig()
+                        .title(title)
+                        .icon(Feather.X_CIRCLE)
+                        .tone(ModalTone.DANGER)
+                        .withConfirmButtons("OK", "Fechar")
+                        .confirmStyle("button-danger"));
+    }
+
+    public void showErrorModal(String title, String message) {
+        showErrorModal(title, message, null);
     }
 
     public void hideModal() {
-        modalPane.hide();
-        modalPaneTop.hide();
-        modalPaneTopmost.hide();
-        currentLoadingModal = null;
+        ModalFrame top = modalStack.stream()
+                .filter(frame -> !frame.minimized)
+                .findFirst()
+                .orElse(modalStack.peek());
+
+        if (top != null) {
+            closeModalPane(top.pane);
+        }
+
+        if (currentLoadingPane == null || modalStack.stream()
+                .noneMatch(frame -> frame.pane == currentLoadingPane)) {
+            currentLoadingModal = null;
+            currentLoadingPane = null;
+        }
+
+        resetModalPersistence();
     }
 
-    public void alert(String title, String message, String type, Throwable exception) {
-        VBox contentBox = new VBox(15);
-        contentBox.setPadding(new Insets(10));
-        contentBox.setAlignment(Pos.CENTER_LEFT);
-        
-        Label lblMessage = new Label(message);
-        lblMessage.setWrapText(true);
-        lblMessage.setMaxWidth(500);
-        
-        if ("error".equalsIgnoreCase(type)) {
-            lblMessage.setStyle("-fx-font-weight: bold; -fx-text-fill: #dc3545;");
-        } else if ("warning".equalsIgnoreCase(type)) {
-            lblMessage.setStyle("-fx-font-weight: bold; -fx-text-fill: #ffc107;");
+    public void hideAllModals() {
+        for (ModalFrame frame : new ArrayList<>(modalStack)) {
+            frame.pane.hide();
+            if (attachedRoot != null) {
+                attachedRoot.getChildren().remove(frame.pane);
+            }
         }
-        
-        contentBox.getChildren().add(lblMessage);
+
+        modalStack.clear();
+        modalPanes.clear();
+        minimizedDock.getChildren().clear();
+        updateMinimizedDock();
+        currentLoadingModal = null;
+        currentLoadingPane = null;
+        resetModalPersistence();
+    }
+
+    public void alert(String title,
+            String message,
+            String type,
+            Throwable exception) {
+        ModalTone tone = switch (type == null ? "" : type.toLowerCase()) {
+            case "success", "ok" -> ModalTone.SUCCESS;
+            case "info" -> ModalTone.INFO;
+            case "warning", "warn" -> ModalTone.WARNING;
+            case "error", "danger", "critical" -> ModalTone.DANGER;
+            default -> ModalTone.DEFAULT;
+        };
+
+        Feather icon = switch (tone) {
+            case SUCCESS -> Feather.CHECK_CIRCLE;
+            case INFO -> Feather.INFO;
+            case WARNING -> Feather.ALERT_TRIANGLE;
+            case DANGER -> Feather.X_CIRCLE;
+            default -> Feather.LAYERS;
+        };
 
         if (exception != null) {
-            VBox errorDetails = new VBox(5);
-            errorDetails.setStyle("-fx-background-color: #f8f9fa; -fx-padding: 10; -fx-background-radius: 4;");
-            
-            Label lblDetails = new Label("Detalhes do Erro:");
-            lblDetails.setStyle("-fx-font-size: 0.9em;");
-            
-            javafx.scene.control.TextArea txtError = new javafx.scene.control.TextArea(getStackTrace(exception));
-            txtError.setEditable(false);
-            txtError.setWrapText(true);
-            txtError.setPrefRowCount(6);
-            txtError.setStyle("-fx-font-family: 'Consolas', 'Monospace'; -fx-font-size: 0.9em;");
-            VBox.setVgrow(txtError, Priority.ALWAYS);
-
-            errorDetails.getChildren().addAll(lblDetails, txtError);
-            contentBox.getChildren().add(errorDetails);
+            showErrorModal(title, message, exception);
+            return;
         }
-        
-        showModal(contentBox, new ModalConfig().title(title).resizable(true).withConfirmButtons("OK"));
+
+        VBox content = new VBox(10);
+        content.setPadding(new Insets(4, 0, 4, 0));
+
+        Label messageLabel = new Label(message == null ? "" : message);
+        messageLabel.setWrapText(true);
+        messageLabel.setMaxWidth(640);
+        messageLabel.getStyleClass().add("kubata-modal-message");
+        content.getChildren().add(messageLabel);
+
+        showModal(
+                content,
+                new ModalConfig()
+                        .title(title)
+                        .icon(icon)
+                        .tone(tone)
+                        .singleButton("OK")
+                        .confirmStyle(tone == ModalTone.DANGER
+                                ? "button-danger"
+                                : "button-primary"));
     }
 
     private String getStackTrace(Throwable throwable) {
@@ -505,33 +1213,57 @@ public class ModalManager {
         return sw.toString();
     }
 
-    /**
-     * ModalPane customizado para JMetro.
-     * Atua como um overlay sobre a aplicação.
-     */
+    private void animateIn(Node node) {
+        node.setOpacity(0);
+        node.setScaleX(0.98);
+        node.setScaleY(0.98);
+
+        FadeTransition fade = new FadeTransition(Duration.millis(150), node);
+        fade.setFromValue(0);
+        fade.setToValue(1);
+
+        ScaleTransition scale = new ScaleTransition(Duration.millis(150), node);
+        scale.setFromX(0.98);
+        scale.setFromY(0.98);
+        scale.setToX(1);
+        scale.setToY(1);
+
+        fade.play();
+        scale.play();
+    }
+
     private static class JMetroModalPane extends StackPane {
         private final BooleanProperty display = new SimpleBooleanProperty(false);
         private boolean persistent = false;
+        private boolean overlayDismissEnabled = true;
+        private Runnable closeAction;
 
-        public JMetroModalPane() {
+        JMetroModalPane() {
             setVisible(false);
             setManaged(false);
             setAlignment(Pos.CENTER);
-            setStyle("-fx-background-color: rgba(0,0,0,0.4);"); // Overlay semi-transparente
-            
-            // Fecha ao clicar no fundo (se não for persistente)
+            getStyleClass().add("kubata-modal-overlay");
+
             setOnMouseClicked(e -> {
-                if (!persistent && e.getTarget() == this) {
-                    hide();
+                if (overlayDismissEnabled && !persistent && e.getTarget() == this) {
+                    if (closeAction != null) {
+                        closeAction.run();
+                    } else {
+                        hide();
+                    }
                 }
             });
         }
 
-        public void setPersistent(boolean persistent) {
+        void setPersistent(boolean persistent) {
             this.persistent = persistent;
         }
 
-        public void show(Node node) {
+        void configureOverlayDismiss(boolean enabled) {
+            this.overlayDismissEnabled = enabled;
+        }
+
+        void show(Node node) {
             getChildren().clear();
             getChildren().add(node);
             setVisible(true);
@@ -540,47 +1272,82 @@ public class ModalManager {
             toFront();
         }
 
-        public void hide() {
+        void hide() {
             setVisible(false);
             setManaged(false);
             getChildren().clear();
             display.set(false);
         }
 
-        public BooleanProperty displayProperty() {
+        private void closeFromKeyboard() {
+            if (closeAction != null) {
+                closeAction.run();
+            }
+        }
+
+        void setCloseAction(Runnable closeAction) {
+            this.closeAction = closeAction;
+        }
+
+        BooleanProperty displayProperty() {
             return display;
         }
     }
 
-    /**
-     * Modal personalizado interno para JMetro.
-     */
+    private static class ModalFrame {
+        private final JMetroModalPane pane;
+        private final ModalType type;
+
+        private InternalModalBox dialog;
+        private ModalConfig config;
+        private String title = "Kubata RH";
+        private double normalWidth = -1;
+        private double normalHeight = -1;
+        private boolean minimized;
+        private boolean maximized;
+        private Button maximizeButton;
+        private HBox dockItem;
+
+        private ModalFrame(JMetroModalPane pane, ModalType type) {
+            this.pane = pane;
+            this.type = type;
+        }
+    }
+
     private static class InternalModalBox extends StackPane {
         private final JMetroModalPane parent;
         private final VBox container = new VBox();
 
-        public InternalModalBox(JMetroModalPane parent) {
+        InternalModalBox(JMetroModalPane parent,
+                boolean closeOnEscape,
+                boolean focusOnShow) {
             this.parent = parent;
             getChildren().add(container);
-            setStyle(DEFAULT_DIALOG_STYLE);
-            
-            addEventHandler(KeyEvent.KEY_PRESSED, e -> {
-                if (e.getCode() == KeyCode.ESCAPE) {
-                    parent.hide();
-                }
-            });
+            getStyleClass().addAll(DEFAULT_DIALOG_CLASS, "kubata-modal-dialog");
 
-            parent.displayProperty().addListener((obs, old, val) -> {
-                if (val) {
-                    Platform.runLater(this::requestFocus);
-                }
-            });
-            
+            if (closeOnEscape) {
+                addEventHandler(KeyEvent.KEY_PRESSED, event -> {
+                    if (event.getCode() == KeyCode.ESCAPE) {
+                        parent.closeFromKeyboard();
+                        event.consume();
+                    }
+                });
+            }
+
+            if (focusOnShow) {
+                parent.displayProperty().addListener((obs, oldValue, visible) -> {
+                    if (visible) {
+                        Platform.runLater(this::requestFocus);
+                    }
+                });
+            }
+
+            setFocusTraversable(true);
             container.setMaxWidth(Double.MAX_VALUE);
             container.setMaxHeight(Double.MAX_VALUE);
         }
 
-        public void addContent(Node content) {
+        void addContent(Node content) {
             container.getChildren().add(content);
             VBox.setVgrow(content, Priority.ALWAYS);
         }

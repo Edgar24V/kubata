@@ -46,6 +46,7 @@ import org.kordamp.ikonli.javafx.FontIcon;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.Toolkit;
 import java.net.InetAddress;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -68,6 +69,7 @@ public class KubataLoginView {
     private static final Logger log = LoggerFactory.getLogger(KubataLoginView.class);
 
     private static final String PREF_EMAIL = "rememberedEmail";
+    private static final String PREF_DARK_MODE = "darkMode";
 
     /** Largura abaixo da qual a coluna de branding é dispensada. */
     private static final double COMPACT_WIDTH = 760;
@@ -83,6 +85,7 @@ public class KubataLoginView {
 
     private final LoginViewConfig config;
     private final LoginViewConfig.Copy copy;
+    private final LoginViewConfig.Features features;
     private final AuthService authService;
     private final MaintenanceModeService maintenanceModeService;
     private final PasswordChangeService passwordChangeService;
@@ -98,6 +101,7 @@ public class KubataLoginView {
 
     private StackPane rootPane;
     private Node overlayPane;
+    private boolean overlayClosable;
     private Region backdrop;
 
     private VBox card;
@@ -123,10 +127,13 @@ public class KubataLoginView {
 
     private Label messageLabel;
     private Label emailStateLabel;
+    private Label capsLockLabel;
+    private String rememberedEmailValue = "";
 
     private Button loginButton;
     private ProgressIndicator loading;
     private ToggleButton showPasswordBtn;
+    private ToggleButton themeToggleButton;
     private CheckBox rememberEmail;
     private Hyperlink forgotPasswordLink;
     private Button helpButton;
@@ -155,6 +162,7 @@ public class KubataLoginView {
                            Consumer<User> onSuccess) {
         this.config = config;
         this.copy = config.copy();
+        this.features = config.features();
         this.authService = authService;
         this.passwordChangeService = passwordChangeService;
         this.maintenanceModeService = maintenanceModeService;
@@ -182,6 +190,12 @@ public class KubataLoginView {
         this.rootPane = root;
         root.getStyleClass().add("login-container");
 
+        // Aplicar modo escuro persistido
+        boolean darkMode = preferences.getBoolean(PREF_DARK_MODE, false);
+        if (darkMode) {
+            root.getStyleClass().add("login-dark");
+        }
+
         backdrop = new Region();
         backdrop.getStyleClass().add("login-backdrop");
 
@@ -194,6 +208,7 @@ public class KubataLoginView {
         installRoundedWindow(root);
         installWindowDragging(root, stage);
         installSubmitShortcut(root);
+        installCapsLockDetector(root);
 
         refreshMaintenanceNotice();
         animateEntrance(card);
@@ -251,14 +266,14 @@ public class KubataLoginView {
             rootPane.getStyleClass().remove("login-short");
         }
 
-        setCollapsible(brandingPane, !compact);
-        setCollapsible(statusChip, !shortWindow);
+        setCollapsible(brandingPane, !compact && features.showBrandingPane());
+        setCollapsible(statusChip, !shortWindow && features.showStatusChip());
         setCollapsible(footerNote, !shortWindow);
         setCollapsible(formSubtitle, !shortWindow);
         setCollapsible(windowSubtitle, !shortWindow);
         setCollapsible(buildLabel, !shortWindow);
         setCollapsible(brandingDescription, !shortWindow);
-        setCollapsible(securityCard, !compact && !shortWindow);
+        setCollapsible(securityCard, !compact && !shortWindow && features.showSecurityCard());
     }
 
     private void setCollapsible(Node node, boolean shown) {
@@ -281,6 +296,11 @@ public class KubataLoginView {
 
     private void installSubmitShortcut(Region root) {
         root.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ESCAPE && overlayPane != null && overlayClosable) {
+                hideOverlay();
+                event.consume();
+                return;
+            }
             if (event.getCode() != KeyCode.ENTER || overlayPane != null) {
                 return;
             }
@@ -314,6 +334,12 @@ public class KubataLoginView {
 
         VBox branding = createBrandingPane();
         this.brandingPane = branding;
+
+        // Ocultar branding se features o indicar
+        if (!features.showBrandingPane()) {
+            branding.setVisible(false);
+            branding.setManaged(false);
+        }
 
         VBox form = createFormPane();
         this.formPane = form;
@@ -349,7 +375,40 @@ public class KubataLoginView {
         spacer.getStyleClass().add("spacer");
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        // Badge de ambiente (dev, staging, etc.)
+        HBox headerRight = new HBox(6);
+        headerRight.setAlignment(Pos.CENTER_RIGHT);
+        if (features != null && !features.environmentLabel().isBlank()) {
+            Label envBadge = new Label(features.environmentLabel());
+            envBadge.getStyleClass().add("login-env-badge");
+            headerRight.getChildren().add(envBadge);
+        }
+
+        // Toggle de tema escuro
+        if (features == null || features.showThemeToggle()) {
+            themeToggleButton = new ToggleButton();
+            boolean darkModeActive = preferences.getBoolean(PREF_DARK_MODE, false);
+            themeToggleButton.setSelected(darkModeActive);
+            themeToggleButton.getStyleClass().addAll("button-icon", "flat", "login-theme-toggle");
+            themeToggleButton.setFocusTraversable(false);
+            themeToggleButton.setCursor(Cursor.HAND);
+            updateThemeToggleGlyph(darkModeActive);
+            themeToggleButton.selectedProperty().addListener((obs, wasOn, isOn) -> {
+                updateThemeToggleGlyph(isOn);
+                preferences.putBoolean(PREF_DARK_MODE, isOn);
+                if (rootPane != null) {
+                    if (isOn) {
+                        rootPane.getStyleClass().add("login-dark");
+                    } else {
+                        rootPane.getStyleClass().remove("login-dark");
+                    }
+                }
+            });
+            headerRight.getChildren().add(themeToggleButton);
+        }
+
         HBox controls = createWindowBar(stage);
+        headerRight.getChildren().add(controls);
 
         header.setOnMouseClicked(event -> {
             if (event.getClickCount() == 2 && isHeaderTarget(event.getTarget())) {
@@ -358,8 +417,18 @@ public class KubataLoginView {
             }
         });
 
-        header.getChildren().addAll(icon, titleBox, spacer, controls);
+        header.getChildren().addAll(icon, titleBox, spacer, headerRight);
         return header;
+    }
+
+    private void updateThemeToggleGlyph(boolean dark) {
+        if (themeToggleButton == null) return;
+        FontIcon glyph = new FontIcon(dark ? Feather.SUN : Feather.MOON);
+        glyph.getStyleClass().add("login-theme-toggle-icon");
+        themeToggleButton.setGraphic(glyph);
+        themeToggleButton.setAccessibleText(dark ? "Mudar para tema claro" : "Mudar para tema escuro");
+        themeToggleButton.setTooltip(new javafx.scene.control.Tooltip(
+                dark ? "Mudar para tema claro" : "Mudar para tema escuro"));
     }
 
     private boolean isHeaderTarget(Object target) {
@@ -482,6 +551,22 @@ public class KubataLoginView {
         maximizeButton.setTooltip(new javafx.scene.control.Tooltip(label));
     }
 
+    private void installCapsLockDetector(Region root) {
+        root.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+            if (capsLockLabel != null) {
+                try {
+                    boolean capsOn = Toolkit.getDefaultToolkit()
+                            .getLockingKeyState(java.awt.event.KeyEvent.VK_CAPS_LOCK);
+                    capsLockLabel.setText(capsOn ? "⇧ CAPS LOCK activado" : "");
+                    capsLockLabel.setManaged(!capsLockLabel.getText().isBlank());
+                    capsLockLabel.setVisible(!capsLockLabel.getText().isBlank());
+                } catch (Exception ignored) {
+                    // Alguns ambientes não suportam a deteção de Caps Lock.
+                }
+            }
+        });
+    }
+
     private void installWindowDragging(StackPane root, Stage stage) {
         root.setOnMousePressed(event -> {
             xOffset = event.getSceneX();
@@ -537,6 +622,10 @@ public class KubataLoginView {
         securityText.setWrapText(true);
 
         securityCard.getChildren().addAll(securityHeader, securityText);
+        if (!features.showSecurityCard()) {
+            securityCard.setVisible(false);
+            securityCard.setManaged(false);
+        }
 
         this.buildLabel = new Label(config.versionLabel());
         this.buildLabel.getStyleClass().add("login-build-label");
@@ -562,6 +651,10 @@ public class KubataLoginView {
         helpButton.setCursor(Cursor.HAND);
         helpButton.setAccessibleText(copy.helpLabel());
         helpButton.setOnAction(event -> showSecurityHelp());
+        if (!features.showSecurityHelp()) {
+            helpButton.setVisible(false);
+            helpButton.setManaged(false);
+        }
 
         Region spacer = new Region();
         spacer.getStyleClass().add("spacer");
@@ -620,9 +713,9 @@ public class KubataLoginView {
         emailField.setAccessibleText(copy.emailLabel());
         emailLabel.setLabelFor(emailField);
 
-        String rememberedEmail = preferences.get(PREF_EMAIL, "");
-        if (!rememberedEmail.isBlank()) {
-            emailField.setText(rememberedEmail);
+        rememberedEmailValue = preferences.get(PREF_EMAIL, "");
+        if (!rememberedEmailValue.isBlank()) {
+            emailField.setText(rememberedEmailValue);
             emailStateLabel.setText(copy.emailSavedHint());
         }
         emailField.textProperty().addListener(
@@ -636,11 +729,21 @@ public class KubataLoginView {
 
         rememberEmail = new CheckBox(copy.rememberEmailLabel());
         rememberEmail.getStyleClass().add("login-checkbox");
-        rememberEmail.setSelected(!rememberedEmail.isBlank());
+        rememberEmail.setSelected(!rememberedEmailValue.isBlank());
+        // Ocultar se o feature flag o indicar
+        if (!features.showRememberEmail()) {
+            rememberEmail.setVisible(false);
+            rememberEmail.setManaged(false);
+        }
 
         forgotPasswordLink = new Hyperlink(copy.recoverAccessLabel());
         forgotPasswordLink.getStyleClass().add("login-link");
         forgotPasswordLink.setOnAction(event -> showRecoveryInfo());
+        // Ocultar se o feature flag o indicar
+        if (!features.showRecoverAccess()) {
+            forgotPasswordLink.setVisible(false);
+            forgotPasswordLink.setManaged(false);
+        }
 
         Region actionsSpacer = new Region();
         actionsSpacer.getStyleClass().add("spacer");
@@ -676,6 +779,10 @@ public class KubataLoginView {
         loginStack.getStyleClass().add("login-submit-stack");
 
         statusChip = createStatusChip();
+        if (!features.showStatusChip()) {
+            statusChip.setVisible(false);
+            statusChip.setManaged(false);
+        }
 
         VBox form = new VBox(11,
                 emailBox,
@@ -792,7 +899,13 @@ public class KubataLoginView {
                     }
                 });
 
-        return new VBox(6, header, passwordField, passwordVisibleField);
+        // Aviso de Caps Lock (oculto por defeito, mostrado via detetor de teclado)
+        capsLockLabel = new Label();
+        capsLockLabel.getStyleClass().add("login-caps-lock-warning");
+        capsLockLabel.setVisible(false);
+        capsLockLabel.setManaged(false);
+
+        return new VBox(6, header, passwordField, passwordVisibleField, capsLockLabel);
     }
 
     private void updateShowPasswordGlyph(boolean visible) {
@@ -1373,6 +1486,7 @@ public class KubataLoginView {
         if (rootPane == null) {
             return;
         }
+        this.overlayClosable = closable;
 
         StackPane dim = new StackPane();
         dim.getStyleClass().add("login-overlay-dim");

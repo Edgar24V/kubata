@@ -34,11 +34,11 @@ public class ModuleAccessService {
         String permissionModule = PermissionCatalog.permissionModuleForApplication(catalogOrApplicationCode);
         for (String candidate : PermissionCatalog.catalogCodesForPermission(
                 permissionModule == null ? catalogCode : permissionModule)) {
-            Optional<ModuloSistema> registered = moduloSistemaRepository.findByCodigo(candidate);
+            Optional<ModuloSistema> registered = moduloSistemaRepository.findByCodigoIgnoreCase(candidate);
             if (registered.isEmpty()) {
                 String mappedPermission = PermissionCatalog.permissionModuleForCatalog(candidate);
                 if (mappedPermission != null && !mappedPermission.equalsIgnoreCase(candidate)) {
-                    registered = moduloSistemaRepository.findByCodigo(mappedPermission);
+                    registered = moduloSistemaRepository.findByCodigoIgnoreCase(mappedPermission);
                 }
             }
             if (registered.isPresent()) {

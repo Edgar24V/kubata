@@ -8,4 +8,5 @@ import java.util.Optional;
 @Repository
 public interface ModuloSistemaRepository extends JpaRepository<ModuloSistema, Long> {
     Optional<ModuloSistema> findByCodigo(String codigo);
+    Optional<ModuloSistema> findByCodigoIgnoreCase(String codigo);
 }
