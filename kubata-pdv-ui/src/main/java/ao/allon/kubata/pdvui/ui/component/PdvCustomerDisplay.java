@@ -37,6 +37,9 @@ public class PdvCustomerDisplay {
     private static final DecimalFormat FMT =
             new DecimalFormat("#,##0.00", new DecimalFormatSymbols(Locale.forLanguageTag("pt-AO")));
 
+    private static final DecimalFormat FMT_PESO =
+            new DecimalFormat("#,##0.000", new DecimalFormatSymbols(Locale.forLanguageTag("pt-AO")));
+
     private final PdvFrenteCaixaController controller;
     private final Window owner;
 
@@ -183,6 +186,9 @@ public class PdvCustomerDisplay {
             refresh();
         };
         controller.getCarrinho().addListener(cartListener);
+        // Alterações em linha (incremento de quantidade de um item já existente) não
+        // disparam eventos na lista; a revisão do carrinho cobre esse caso.
+        controller.versaoCarrinhoProperty().addListener((o, a, b) -> refresh());
         ultimoTamanho = controller.getCarrinho().size();
 
         refresh();
@@ -215,6 +221,8 @@ public class PdvCustomerDisplay {
             totalLabel.setText(FMT.format(liquido) + " Kz");
             int n = controller.getCarrinho().size();
             countLabel.setText(n + (n == 1 ? " artigo" : " artigos"));
+            // Repõe as linhas (quantidades/preços) — cobre o incremento em linha de um item.
+            if (itemsView != null) itemsView.refresh();
         });
     }
 
@@ -250,7 +258,11 @@ public class PdvCustomerDisplay {
             }
             desc.setText(item.getDescricao());
             BigDecimal preco = item.getPrecoUnitario() != null ? item.getPrecoUnitario() : BigDecimal.ZERO;
-            qtd.setText(item.getQuantidade() + " × " + FMT.format(preco) + " Kz");
+            // Artigos pesáveis (granel) mostram os kg; os restantes, a quantidade inteira.
+            String quantidade = item.getQuantidadeDecimal() != null
+                    ? FMT_PESO.format(item.getQuantidadeDecimal()) + " kg"
+                    : String.valueOf(item.getQuantidade());
+            qtd.setText(quantidade + " × " + FMT.format(preco) + " Kz");
             total.setText(FMT.format(item.getTotal() != null ? item.getTotal() : BigDecimal.ZERO) + " Kz");
             setGraphic(box);
         }

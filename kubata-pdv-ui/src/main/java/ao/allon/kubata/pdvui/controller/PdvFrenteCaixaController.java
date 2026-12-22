@@ -17,11 +17,16 @@ import ao.allon.kubata.pdvservice.service.PdvReadinessService;
 import ao.allon.kubata.pdvservice.service.PdvTpaService;
 import ao.allon.kubata.pdvservice.service.PostoPdvService;
 import ao.allon.kubata.pdvui.service.PdvImpressaoService;
+import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.ReadOnlyIntegerProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.concurrent.Task;
+import javafx.concurrent.WorkerStateEvent;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -52,12 +57,24 @@ public class PdvFrenteCaixaController {
     private final ObservableList<ItemFatura> carrinho = FXCollections.observableArrayList();
     private final ObservableList<PostoPdv> postos = FXCollections.observableArrayList();
 
+    /**
+     * Revisão do carrinho: incrementa a cada alteração (incluindo a mutação em
+     * linha da quantidade de um item já existente, que não dispara eventos na
+     * ObservableList). Permite que a lista de artigos, a tabela do carrinho e o
+     * ecrã do cliente se actualizem em conjunto.
+     */
+    private final IntegerProperty versaoCarrinho = new SimpleIntegerProperty(0);
+
     private PostoPdv postoSelecionado;
     private String textoFiltro = "";
     private Categoria categoriaFiltro;
     private String idempotencyKey = UUID.randomUUID().toString();
     private BigDecimal descontoPercentual = BigDecimal.ZERO;
     private String ultimoNumeroEmitido;
+
+    /** Configuração de sistema: teclado virtual ligado por defeito nos terminais POS. */
+    @Value("${kubata.pdv.teclado-virtual:true}")
+    private boolean tecladoVirtualHabilitado = true;
 
     public PdvFrenteCaixaController(ProdutoService produtoService,
                                     PostoPdvService postoPdvService,
@@ -207,14 +224,48 @@ public class PdvFrenteCaixaController {
     public SortedList<Produto> getProdutosOrdenados() { return produtosOrdenados; }
     public ObservableList<PostoPdv> getPostos() { return postos; }
 
+    /** Indica se o teclado virtual deve estar activo (configuração de sistema). */
+    public boolean isTecladoVirtualHabilitado() { return tecladoVirtualHabilitado; }
+
+    /** Revisão do carrinho (ver {@link #versaoCarrinho}); observar para refrescar a UI. */
+    public ReadOnlyIntegerProperty versaoCarrinhoProperty() { return versaoCarrinho; }
+    public int getVersaoCarrinho() { return versaoCarrinho.get(); }
+
+    private void marcarCarrinho() { versaoCarrinho.set(versaoCarrinho.get() + 1); }
+
+    /**
+     * Quantidade total do artigo actualmente no carrinho (soma das linhas,
+     * incluindo artigos pesáveis arredondados à unidade). Serve para o contador
+     * apresentado no cartão do catálogo.
+     */
+    public int quantidadeNoCarrinho(Produto produto) {
+        if (produto == null) return 0;
+        return carrinho.stream()
+                .filter(i -> i.getProduto() != null && mesmoProduto(produto, i.getProduto()))
+                .mapToInt(i -> {
+                    if (i.getQuantidadeDecimal() != null) {
+                        return i.getQuantidadeDecimal().setScale(0, RoundingMode.HALF_UP).intValue();
+                    }
+                    return i.getQuantidade() != null ? i.getQuantidade() : 0;
+                })
+                .sum();
+    }
+
     public void adicionarProduto(Produto produto) {
         if (produto == null) return;
         Optional<ItemFatura> existente = carrinho.stream()
-                .filter(i -> i.getProduto() != null && produto.getId().equals(i.getProduto().getId()))
+                .filter(i -> i.getProduto() != null && mesmoProduto(produto, i.getProduto()))
                 .findFirst();
         if (existente.isPresent()) {
             ItemFatura item = existente.get();
-            item.setQuantidade(item.getQuantidade() + 1);
+            if (item.getQuantidadeDecimal() != null) {
+                // Artigo pesável: incrementa 1 kg (mantém a quantidade decimal coerente)
+                item.setQuantidadeDecimal(item.getQuantidadeDecimal()
+                        .add(BigDecimal.ONE).setScale(3, RoundingMode.HALF_UP));
+            } else {
+                int atual = item.getQuantidade() != null ? item.getQuantidade() : 0;
+                item.setQuantidade(atual + 1);
+            }
             item.calculateTotals();
         } else {
             ItemFatura item = new ItemFatura();
@@ -227,6 +278,23 @@ public class PdvFrenteCaixaController {
             item.calculateTotals();
             carrinho.add(item);
         }
+        marcarCarrinho();
+    }
+
+    /**
+     * Dois produtos são o mesmo artigo se partilharem o id persistido; quando o id
+     * ainda não existe (artigos não guardados) recorre-se ao código de barras/código.
+     */
+    private static boolean mesmoProduto(Produto a, Produto b) {
+        if (a == b) return true;
+        if (a == null || b == null) return false;
+        if (a.getId() != null && b.getId() != null) {
+            return a.getId().equals(b.getId());
+        }
+        if (a.getCodigoBarra() != null && !a.getCodigoBarra().isBlank()) {
+            return a.getCodigoBarra().equals(b.getCodigoBarra());
+        }
+        return a.getCodigo() != null && a.getCodigo().equals(b.getCodigo());
     }
 
     /** Resultado da leitura de uma etiqueta de balança: artigo + quantidade (kg). */
@@ -240,13 +308,13 @@ public class PdvFrenteCaixaController {
         if (produto == null || quantidadeKg == null || quantidadeKg.signum() <= 0) return;
         BigDecimal qtd = quantidadeKg.setScale(3, RoundingMode.HALF_UP);
         Optional<ItemFatura> existente = carrinho.stream()
-                .filter(i -> i.getProduto() != null && produto.getId().equals(i.getProduto().getId()))
+                .filter(i -> i.getProduto() != null && mesmoProduto(produto, i.getProduto()))
                 .findFirst();
         if (existente.isPresent()) {
             ItemFatura item = existente.get();
             BigDecimal atual = item.getQuantidadeDecimal() != null
                     ? item.getQuantidadeDecimal()
-                    : BigDecimal.valueOf(item.getQuantidade());
+                    : BigDecimal.valueOf(item.getQuantidade() != null ? item.getQuantidade() : 1);
             item.setQuantidadeDecimal(atual.add(qtd).setScale(3, RoundingMode.HALF_UP));
             item.calculateTotals();
         } else {
@@ -260,6 +328,7 @@ public class PdvFrenteCaixaController {
             item.calculateTotals();
             carrinho.add(item);
         }
+        marcarCarrinho();
     }
 
     /**
@@ -279,29 +348,50 @@ public class PdvFrenteCaixaController {
     }
 
     public void alterarQuantidade(ItemFatura item, int delta) {
-        int nova = item.getQuantidade() + delta;
+        if (item == null) return;
+        if (item.getQuantidadeDecimal() != null) {
+            BigDecimal novo = item.getQuantidadeDecimal()
+                    .add(BigDecimal.valueOf(delta)).setScale(3, RoundingMode.HALF_UP);
+            if (novo.signum() <= 0) {
+                carrinho.remove(item);
+            } else {
+                item.setQuantidadeDecimal(novo);
+                item.calculateTotals();
+            }
+            marcarCarrinho();
+            return;
+        }
+        int nova = (item.getQuantidade() != null ? item.getQuantidade() : 0) + delta;
         if (nova <= 0) {
             carrinho.remove(item);
         } else {
             item.setQuantidade(nova);
             item.calculateTotals();
         }
+        marcarCarrinho();
     }
 
     public void definirQuantidade(ItemFatura item, int quantidade) {
+        if (item == null) return;
         if (quantidade <= 0) carrinho.remove(item);
         else {
             item.setQuantidade(quantidade);
             item.calculateTotals();
         }
+        marcarCarrinho();
     }
 
-    public void removerItem(ItemFatura item) { carrinho.remove(item); }
+    public void removerItem(ItemFatura item) {
+        if (item == null) return;
+        carrinho.remove(item);
+        marcarCarrinho();
+    }
 
     public void limparCarrinho() {
         carrinho.clear();
         descontoPercentual = BigDecimal.ZERO;
         idempotencyKey = UUID.randomUUID().toString();
+        marcarCarrinho();
     }
 
     public BigDecimal getTotalCarrinho() {
@@ -391,7 +481,10 @@ public class PdvFrenteCaixaController {
                 return pdvCheckoutService.finalizarVenda(cmd);
             }
         };
-        task.setOnSucceeded(e -> limparCarrinho());
+        // addEventHandler (e não setOnSucceeded): a UI também observa a conclusão
+        // da venda e setOnSucceeded substituiria este handler, deixando o carrinho
+        // por limpar depois de uma venda concluída.
+        task.addEventHandler(WorkerStateEvent.WORKER_STATE_SUCCEEDED, e -> limparCarrinho());
         return task;
     }
 

@@ -14,12 +14,14 @@ import ao.allon.kubata.pdvservice.service.PdvTpaService;
 import ao.allon.kubata.pdvui.controller.PdvFrenteCaixaController;
 import ao.allon.kubata.pdvui.ui.component.PdvCustomTitleBar;
 import ao.allon.kubata.pdvui.ui.component.PdvCustomerDisplay;
+import ao.allon.kubata.pdvui.ui.component.PdvVirtualKeyboard;
 import ao.allon.kubata.pdvui.ui.modal.PdvModalManager;
 import ao.allon.kubata.pdvui.ui.util.PdvIconUtils;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.ListChangeListener;
+import javafx.event.Event;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
@@ -29,6 +31,7 @@ import javafx.scene.control.*;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.*;
 import javafx.stage.Stage;
 import javafx.util.StringConverter;
@@ -53,6 +56,8 @@ public class PdvFrenteCaixaView {
 
     private PdvCustomTitleBar titleBar;
     private PdvCustomerDisplay customerDisplay;
+    private PdvVirtualKeyboard tecladoVirtual;
+    private Node tecladoKeyboardNode;
     private ComboBox<PostoPdv> postoCombo;
     private Label operadorLabel;
     private Label caixaStatusLabel;
@@ -86,6 +91,7 @@ public class PdvFrenteCaixaView {
         root.getStyleClass().add("pdv-root");
 
         customerDisplay = new PdvCustomerDisplay(controller, stage);
+        tecladoVirtual = new PdvVirtualKeyboard();
 
         // Topo: Barra de título personalizada (Admin) + barra de acções de caixa
         VBox topArea = new VBox();
@@ -93,7 +99,26 @@ public class PdvFrenteCaixaView {
         root.setTop(topArea);
 
         root.setCenter(createCenter());
-        root.setBottom(createStatusBar());
+
+        // Fundo: teclado virtual (opcional, configurável) + barra de estado
+        tecladoKeyboardNode = tecladoVirtual.getNode();
+        boolean tecladoActivo = controller.isTecladoVirtualHabilitado();
+        tecladoKeyboardNode.setVisible(tecladoActivo);
+        tecladoKeyboardNode.setManaged(tecladoActivo);
+        VBox bottomArea = new VBox();
+        bottomArea.getChildren().addAll(tecladoKeyboardNode, createStatusBar());
+        root.setBottom(bottomArea);
+
+        // O teclado virtual escreve no campo de texto que tiver o foco
+        root.sceneProperty().addListener((o, antiga, scene) -> {
+            if (scene != null) {
+                scene.focusOwnerProperty().addListener((fo, antigo, novo) -> {
+                    if (novo instanceof TextInputControl tic) {
+                        tecladoVirtual.setTarget(tic);
+                    }
+                });
+            }
+        });
 
         // Atalhos globais de balcão
         root.setOnKeyPressed(e -> {
@@ -150,6 +175,7 @@ public class PdvFrenteCaixaView {
                 actionButton("Estornar", "Emitir Nota de Crédito (devolução)", Feather.ROTATE_CCW, this::estornar),
                 new Separator(Orientation.VERTICAL),
                 actionButton("Ecrã Cliente", "Abrir/fechar o ecrã voltado ao cliente", Feather.MONITOR, this::toggleEcraCliente),
+                actionButton("Teclado", "Mostrar/ocultar o teclado virtual on-screen", Feather.TYPE, this::toggleTecladoVirtual),
                 actionButton("Diagnóstico", "Verificar prontidão do POS", Feather.CHECK_SQUARE, () -> mostrarDiagnostico(true)),
                 actionButton("Fechar Turno", "Contagem cega e Mapa Z", Feather.LOCK, this::fecharTurno)
         );
@@ -162,6 +188,18 @@ public class PdvFrenteCaixaView {
         mensagem(customerDisplay.isShowing()
                 ? "Ecrã do cliente aberto."
                 : "Ecrã do cliente fechado.");
+    }
+
+    /** Mostra/oculta o teclado virtual em tempo de execução (para além da configuração de sistema). */
+    private void toggleTecladoVirtual() {
+        if (tecladoKeyboardNode == null) return;
+        boolean visivel = !tecladoKeyboardNode.isVisible();
+        tecladoKeyboardNode.setVisible(visivel);
+        tecladoKeyboardNode.setManaged(visivel);
+        mensagem(visivel ? "Teclado virtual activado." : "Teclado virtual ocultado.");
+        if (visivel && pesquisaField != null) {
+            tecladoVirtual.setTarget(pesquisaField);
+        }
     }
 
     private Button actionButton(String text, String tooltip, Feather icon, Runnable action) {
@@ -224,7 +262,7 @@ public class PdvFrenteCaixaView {
                         p.getNome() + "  —  " + fmt(p.getPrecoUnitario()) + " Kz  (" + code + stock + ")",
                         PdvIconUtils.icon(Feather.PACKAGE, 13, "#217346"));
                 mi.setOnAction(e -> {
-                    controller.adicionarProduto(p);
+                    adicionarAoCarrinho(p);
                     mensagem("Adicionado: " + p.getNome());
                     titleBar.clearSearch();
                     if (pesquisaField != null) pesquisaField.requestFocus();
@@ -277,7 +315,7 @@ public class PdvFrenteCaixaView {
         // 0. Etiqueta de balança (EAN-13 de medida variável) → adiciona com o peso embutido
         var etiqueta = controller.resolverEtiquetaBalanca(query);
         if (etiqueta != null) {
-            controller.adicionarProdutoPorPeso(etiqueta.produto(), etiqueta.quantidade());
+            adicionarPesadoAoCarrinho(etiqueta.produto(), etiqueta.quantidade());
             mensagem("Adicionado (balança): " + etiqueta.produto().getNome()
                     + " — " + fmtPeso(etiqueta.quantidade()) + " kg");
             titleBar.clearSearch();
@@ -287,7 +325,7 @@ public class PdvFrenteCaixaView {
         // 1. Código de barras ou código interno exacto → adiciona directamente ao carrinho
         Produto exacto = controller.procurarPorCodigoOuBarra(query);
         if (exacto != null) {
-            controller.adicionarProduto(exacto);
+            adicionarAoCarrinho(exacto);
             mensagem("Adicionado: " + exacto.getNome());
             titleBar.clearSearch();
             return;
@@ -297,7 +335,7 @@ public class PdvFrenteCaixaView {
         List<Produto> arts = controller.pesquisarProdutos(query, 1);
         if (!arts.isEmpty()) {
             Produto p = arts.get(0);
-            controller.adicionarProduto(p);
+            adicionarAoCarrinho(p);
             mensagem("Adicionado: " + p.getNome());
             titleBar.clearSearch();
             return;
@@ -331,6 +369,32 @@ public class PdvFrenteCaixaView {
         focarPesquisa();
     }
 
+    /**
+     * Adiciona um artigo ao carrinho e sincroniza a tabela. É necessário o refresh
+     * explícito porque o incremento de quantidade de um item já existente altera o
+     * modelo sem add/remove, pelo que o {@code ListChangeListener} não é notificado
+     * e o contador/linha da tabela permaneceriam desactualizados.
+     */
+    private void adicionarAoCarrinho(Produto p) {
+        if (p == null) return;
+        controller.adicionarProduto(p);
+        sincronizarCarrinho();
+    }
+
+    /** Idem para artigos pesáveis (balança), com a quantidade em kg indicada. */
+    private void adicionarPesadoAoCarrinho(Produto p, BigDecimal kg) {
+        if (p == null) return;
+        controller.adicionarProdutoPorPeso(p, kg);
+        sincronizarCarrinho();
+    }
+
+    /** Força a actualização visual do carrinho (linhas), do catálogo (contadores) e dos totais. */
+    private void sincronizarCarrinho() {
+        if (carrinhoTable != null) carrinhoTable.refresh();
+        if (produtoList != null) produtoList.refresh();
+        atualizarTotais();
+    }
+
     // ---------- Área central ----------
 
     private Node createCenter() {
@@ -360,11 +424,12 @@ public class PdvFrenteCaixaView {
         pesquisaField.getStyleClass().add("modern-text-field");
         pesquisaField.setPromptText("Código de barras, código ou nome (F2 / Enter)...");
         pesquisaField.textProperty().addListener((o, a, b) -> controller.filtrarProdutos(b));
+        // Enter adiciona o artigo pesquisado. Ligado por acção (e não por KeyPressed)
+        // para que funcione tanto no teclado físico como no teclado virtual on-screen,
+        // que emite um ActionEvent ao premir Enter.
+        pesquisaField.setOnAction(e -> adicionarPorPesquisa());
         pesquisaField.setOnKeyPressed(e -> {
-            if (e.getCode() == KeyCode.ENTER) {
-                adicionarPorPesquisa();
-                e.consume();
-            } else if (e.getCode() == KeyCode.DOWN && !produtoList.getItems().isEmpty()) {
+            if (e.getCode() == KeyCode.DOWN && !produtoList.getItems().isEmpty()) {
                 produtoList.requestFocus();
                 produtoList.getSelectionModel().selectFirst();
                 e.consume();
@@ -415,16 +480,9 @@ public class PdvFrenteCaixaView {
         produtoList = new ListView<>(controller.getProdutosOrdenados());
         produtoList.getStyleClass().add("pdv-catalogo");
         produtoList.setCellFactory(lv -> new ProdutoCardCell());
-        produtoList.setOnMouseClicked(e -> {
-            if (e.getClickCount() == 2 && produtoList.getSelectionModel().getSelectedItem() != null) {
-                controller.adicionarProduto(produtoList.getSelectionModel().getSelectedItem());
-                pesquisaField.clear();
-                pesquisaField.requestFocus();
-            }
-        });
         produtoList.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER && produtoList.getSelectionModel().getSelectedItem() != null) {
-                controller.adicionarProduto(produtoList.getSelectionModel().getSelectedItem());
+                adicionarAoCarrinho(produtoList.getSelectionModel().getSelectedItem());
             }
         });
         VBox.setVgrow(produtoList, Priority.ALWAYS);
@@ -461,7 +519,7 @@ public class PdvFrenteCaixaView {
         colTotal.setPrefWidth(110);
         carrinhoTable.getColumns().addAll(colDesc, colQtd, colPreco, colTotal);
         carrinhoTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
-        carrinhoTable.setPlaceholder(new Label("Carrinho vazio — pesquise ou faça duplo-clique num artigo"));
+        carrinhoTable.setPlaceholder(new Label("Carrinho vazio — pesquise ou clique num artigo do catálogo"));
         VBox.setVgrow(carrinhoTable, Priority.ALWAYS);
 
         HBox qtyBar = new HBox(8);
@@ -576,7 +634,7 @@ public class PdvFrenteCaixaView {
         // Etiqueta de balança (EAN-13 de medida variável): adiciona já com o peso embutido
         var etiqueta = controller.resolverEtiquetaBalanca(texto);
         if (etiqueta != null) {
-            controller.adicionarProdutoPorPeso(etiqueta.produto(), etiqueta.quantidade());
+            adicionarPesadoAoCarrinho(etiqueta.produto(), etiqueta.quantidade());
             mensagem("Adicionado (balança): " + etiqueta.produto().getNome()
                     + " — " + fmtPeso(etiqueta.quantidade()) + " kg");
             pesquisaField.clear();
@@ -585,7 +643,7 @@ public class PdvFrenteCaixaView {
         }
         Produto porCodigo = controller.procurarPorCodigoOuBarra(texto);
         if (porCodigo != null) {
-            controller.adicionarProduto(porCodigo);
+            adicionarAoCarrinho(porCodigo);
             mensagem("Adicionado: " + porCodigo.getNome());
         } else {
             Produto sel = produtoList.getSelectionModel().getSelectedItem();
@@ -593,7 +651,7 @@ public class PdvFrenteCaixaView {
                 sel = produtoList.getItems().get(0);
             }
             if (sel != null) {
-                controller.adicionarProduto(sel);
+                adicionarAoCarrinho(sel);
                 mensagem("Adicionado: " + sel.getNome());
             } else {
                 mensagem("Nenhum artigo encontrado para \"" + texto.trim() + "\".");
@@ -732,6 +790,8 @@ public class PdvFrenteCaixaView {
         modalManager.showLoadingModal("A finalizar venda", "A emitir documento fiscal, abater stock e registar tesouraria...", task);
         task.setOnSucceeded(e -> {
             modalManager.hideModal();
+            // O controller repõe o desconto a zero ao limpar o carrinho; manter o campo coerente.
+            if (descontoField != null) descontoField.setText("0");
             PdvVendaResultado r = task.getValue();
             String numero = r.getFatura() != null ? r.getFatura().getNumero() : "?";
             String troco = r.getTroco() != null && r.getTroco().signum() > 0
@@ -988,7 +1048,7 @@ public class PdvFrenteCaixaView {
                 .onConfirm(() -> {
                     Produto p = controller.procurarPorCodigoOuBarra(codigo.getText());
                     BigDecimal kg = PdvDialogs.parse(peso.getText());
-                    controller.adicionarProdutoPorPeso(p, kg);
+                    adicionarPesadoAoCarrinho(p, kg);
                     mensagem("Adicionado: " + p.getNome() + " — " + fmtPeso(kg) + " kg");
                     if (pesquisaField != null) { pesquisaField.clear(); pesquisaField.requestFocus(); }
                 }));
@@ -1063,10 +1123,8 @@ public class PdvFrenteCaixaView {
         }
         refreshCaixaStatus();
 
-        controller.getCarrinho().addListener((ListChangeListener<ItemFatura>) c -> {
-            atualizarTotais();
-            carrinhoTable.refresh();
-        });
+        controller.getCarrinho().addListener((ListChangeListener<ItemFatura>) c -> sincronizarCarrinho());
+        controller.versaoCarrinhoProperty().addListener((o, a, b) -> sincronizarCarrinho());
         descontoField.textProperty().addListener((o, a, b) -> {
             controller.setDescontoPercentual(PdvDialogs.parse(b));
             atualizarTotais();
@@ -1193,6 +1251,7 @@ public class PdvFrenteCaixaView {
         private final Label metaLabel = new Label();
         private final Label precoLabel = new Label();
         private final Label stockLabel = new Label();
+        private final Label qtdBadge = new Label();
         private final Button addBtn;
         private final HBox card;
 
@@ -1209,6 +1268,18 @@ public class PdvFrenteCaixaView {
             thumbBox.setPrefSize(60, 60);
             thumbBox.setMaxSize(60, 60);
 
+            // Contador de quantidade no carrinho, sobreposto ao canto da miniatura.
+            qtdBadge.getStyleClass().add("pdv-catalogo-qtd");
+            qtdBadge.setMouseTransparent(true);
+            qtdBadge.setVisible(false);
+            qtdBadge.setManaged(false);
+            StackPane thumbWrapper = new StackPane(thumbBox, qtdBadge);
+            thumbWrapper.setMinSize(60, 60);
+            thumbWrapper.setPrefSize(60, 60);
+            thumbWrapper.setMaxSize(60, 60);
+            StackPane.setAlignment(qtdBadge, Pos.TOP_RIGHT);
+            StackPane.setMargin(qtdBadge, new Insets(-6, -6, 0, 0));
+
             nomeLabel.getStyleClass().add("pdv-catalogo-nome");
             nomeLabel.setWrapText(true);
             metaLabel.getStyleClass().add("pdv-catalogo-meta");
@@ -1224,19 +1295,29 @@ public class PdvFrenteCaixaView {
 
             addBtn = new Button("", PdvIconUtils.icon(Feather.PLUS, 14, "#FFFFFF"));
             addBtn.getStyleClass().add("pdv-catalogo-add");
-            addBtn.setTooltip(new Tooltip("Adicionar ao carrinho (ou duplo-clique no cartão)"));
+            addBtn.setTooltip(new Tooltip("Adicionar ao carrinho"));
             addBtn.setFocusTraversable(false);
-            addBtn.setOnAction(e -> {
-                Produto p = getItem();
-                if (p != null) {
-                    controller.adicionarProduto(p);
-                    mensagem("Adicionado: " + p.getNome());
-                }
-            });
+            addBtn.setOnAction(e -> adicionarArtigo());
+            // Consumir o clique para não disparar também o clique do cartão (evita adicionar a dobrar).
+            addBtn.addEventHandler(MouseEvent.MOUSE_CLICKED, Event::consume);
 
-            card = new HBox(12, thumbBox, info, addBtn);
+            card = new HBox(12, thumbWrapper, info, addBtn);
             card.getStyleClass().add("pdv-catalogo-card");
             card.setAlignment(Pos.CENTER_LEFT);
+            card.setCursor(javafx.scene.Cursor.HAND);
+            // Clique único em qualquer ponto do cartão adiciona o artigo (incrementa o contador).
+            card.setOnMouseClicked(e -> {
+                if (e.getClickCount() == 1) {
+                    adicionarArtigo();
+                }
+            });
+        }
+
+        private void adicionarArtigo() {
+            Produto p = getItem();
+            if (p == null || isEmpty()) return;
+            adicionarAoCarrinho(p);
+            mensagem("Adicionado: " + p.getNome());
         }
 
         @Override
@@ -1281,6 +1362,13 @@ public class PdvFrenteCaixaView {
             }
 
             addBtn.setDisable(!item.isServico() && (item.getStock() == null || item.getStock() <= 0));
+
+            // Contador de quantidade no carrinho (actualizado a cada clique)
+            int noCarrinho = controller.quantidadeNoCarrinho(item);
+            qtdBadge.setText(String.valueOf(noCarrinho));
+            boolean mostrarContador = noCarrinho > 0;
+            qtdBadge.setVisible(mostrarContador);
+            qtdBadge.setManaged(mostrarContador);
 
             aplicarImagem(item.getImagemUrl());
 

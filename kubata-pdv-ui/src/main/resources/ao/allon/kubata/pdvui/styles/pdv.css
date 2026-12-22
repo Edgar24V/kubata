@@ -566,6 +566,21 @@
   -fx-opacity: 0.4;
 }
 
+/* Contador de quantidade no carrinho (badge sobreposto à miniatura) */
+.pdv-root .pdv-catalogo-qtd {
+  -fx-background-color: -kubata-green;
+  -fx-text-fill: -color-fg-emphasis;
+  -fx-font-size: 11px;
+  -fx-font-weight: bold;
+  -fx-padding: 1 6;
+  -fx-background-radius: 10px;
+  -fx-border-color: -color-bg-default;
+  -fx-border-radius: 10px;
+  -fx-border-width: 2px;
+  -fx-min-width: 20px;
+  -fx-alignment: center;
+}
+
 /* Filtro por categoria no topo do catálogo */
 .pdv-categoria-filter {
   -fx-pref-height: 30px;
@@ -668,4 +683,64 @@
 .pdv-root .pdv-cliente-linha-total .pdv-cliente-rotulo {
   -fx-text-fill: -color-fg-default;
   -fx-font-weight: bold;
+}
+
+/* ═══ Teclado virtual (on-screen) do terminal PDV ═══ */
+.pdv-keyboard {
+  -fx-background-color: -kubata-gray-50;
+  -fx-border-color: -kubata-gray-200;
+  -fx-border-width: 1 0 0 0;
+}
+
+.pdv-keyboard .pdv-key {
+  -fx-background-color: -color-bg-default;
+  -fx-text-fill: -color-fg-default;
+  -fx-font-size: 15px;
+  -fx-font-weight: bold;
+  -fx-background-radius: 8px;
+  -fx-border-color: -kubata-gray-200;
+  -fx-border-radius: 8px;
+  -fx-border-width: 1px;
+  -fx-cursor: hand;
+  -fx-effect: dropshadow(gaussian, rgba(27, 31, 36, 0.06), 2, 0, 0, 1);
+}
+
+.pdv-keyboard .pdv-key:hover {
+  -fx-background-color: -kubata-green-pale;
+  -fx-border-color: -kubata-green-border;
+  -fx-text-fill: -kubata-green-dark;
+}
+
+.pdv-keyboard .pdv-key:pressed {
+  -fx-background-color: -kubata-green-border;
+  -fx-effect: none;
+}
+
+.pdv-keyboard .pdv-key-fn {
+  -fx-background-color: -kubata-gray-100;
+  -fx-font-size: 13px;
+}
+
+.pdv-keyboard .pdv-key-fn:hover {
+  -fx-background-color: -kubata-gray-200;
+  -fx-text-fill: -color-fg-default;
+}
+
+.pdv-keyboard .pdv-key-space {
+  -fx-font-size: 12.5px;
+  -fx-font-weight: normal;
+  -fx-text-fill: -color-fg-muted;
+}
+
+.pdv-keyboard .pdv-key-accent {
+  -fx-background-color: -kubata-green;
+  -fx-text-fill: -color-fg-emphasis;
+  -fx-border-color: -kubata-green-dark;
+}
+
+.pdv-keyboard .pdv-key-accent:hover,
+.pdv-keyboard .pdv-key-accent:pressed {
+  -fx-background-color: -kubata-green-dark;
+  -fx-text-fill: -color-fg-emphasis;
+  -fx-border-color: -kubata-green-dark;
 }
