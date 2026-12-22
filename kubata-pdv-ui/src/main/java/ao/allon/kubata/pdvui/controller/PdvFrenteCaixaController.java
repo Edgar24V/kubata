@@ -371,14 +371,41 @@ public class PdvFrenteCaixaController {
         marcarCarrinho();
     }
 
+    /**
+     * Define directamente a quantidade de uma linha do carrinho (introduzida pelo
+     * operador num único passo), em vez de somar/subtrair unidades. Quantidades não
+     * positivas removem a linha. Em artigos pesáveis a quantidade é interpretada em
+     * kg, mantendo a coerência com a quantidade decimal.
+     */
     public void definirQuantidade(ItemFatura item, int quantidade) {
         if (item == null) return;
-        if (quantidade <= 0) carrinho.remove(item);
-        else {
+        if (quantidade <= 0) {
+            carrinho.remove(item);
+        } else if (item.getQuantidadeDecimal() != null) {
+            item.setQuantidadeDecimal(BigDecimal.valueOf(quantidade).setScale(3, RoundingMode.HALF_UP));
+            item.calculateTotals();
+        } else {
             item.setQuantidade(quantidade);
             item.calculateTotals();
         }
         marcarCarrinho();
+    }
+
+    /**
+     * Lê uma quantidade inteira positiva a partir do texto introduzido pelo operador
+     * no campo «Definir quantidade». Devolve {@code null} quando o texto é nulo, vazio,
+     * não numérico, decimal, negativo ou zero — permitindo validar a entrada do POS.
+     */
+    public static Integer parseQuantidade(String texto) {
+        if (texto == null) return null;
+        String t = texto.trim();
+        if (t.isEmpty() || !t.matches("\\d+")) return null;
+        try {
+            int valor = Integer.parseInt(t);
+            return valor > 0 ? valor : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     public void removerItem(ItemFatura item) {

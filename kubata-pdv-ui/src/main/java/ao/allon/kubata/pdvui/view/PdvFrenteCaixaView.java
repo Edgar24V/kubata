@@ -71,6 +71,7 @@ public class PdvFrenteCaixaView {
     private Label totalLabel;
     private Label subtotalLabel;
     private TextField descontoField;
+    private TextField quantidadeField;
     private Button receberButton;
     private Label mensagemLabel;
 
@@ -395,6 +396,29 @@ public class PdvFrenteCaixaView {
         atualizarTotais();
     }
 
+    /**
+     * Aplica ao artigo seleccionado a quantidade inteira indicada no campo «Definir»,
+     * validando o valor (inteiro positivo) e recalculando subtotal e total.
+     */
+    private void aplicarQuantidadeDefinida() {
+        ItemFatura sel = carrinhoTable.getSelectionModel().getSelectedItem();
+        if (sel == null) {
+            mensagem("Selecione um artigo do carrinho para definir a quantidade.");
+            return;
+        }
+        Integer qtd = PdvFrenteCaixaController.parseQuantidade(quantidadeField.getText());
+        if (qtd == null) {
+            mensagem("Quantidade inválida — introduza um número inteiro positivo (ex.: 5).");
+            quantidadeField.requestFocus();
+            quantidadeField.selectAll();
+            return;
+        }
+        controller.definirQuantidade(sel, qtd);
+        carrinhoTable.refresh();
+        atualizarTotais();
+        mensagem("Quantidade definida: " + qtd + " × " + sel.getDescricao());
+    }
+
     // ---------- Área central ----------
 
     private Node createCenter() {
@@ -545,7 +569,36 @@ public class PdvFrenteCaixaView {
         carrinhoTable.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.DELETE) remover.fire();
         });
-        qtyBar.getChildren().addAll(new Label("Quantidade:"), menos, mais, remover);
+
+        // Definir a quantidade de uma só vez no artigo seleccionado (sem somar de 1 em 1).
+        quantidadeField = new TextField();
+        quantidadeField.getStyleClass().add("modern-text-field");
+        quantidadeField.setPromptText("Qtd");
+        quantidadeField.setPrefWidth(64);
+        quantidadeField.setAlignment(Pos.CENTER_RIGHT);
+        quantidadeField.setDisable(true);
+        quantidadeField.setOnAction(e -> aplicarQuantidadeDefinida());
+        Button aplicar = new Button("Aplicar", PdvIconUtils.icon(Feather.CHECK, 13));
+        aplicar.getStyleClass().add("button-outlined");
+        aplicar.setDisable(true);
+        aplicar.setOnAction(e -> aplicarQuantidadeDefinida());
+
+        // Só faz sentido definir a quantidade inteira em artigos contáveis; os artigos
+        // pesáveis (granel) são tratados pela Balança com quantidade decimal (kg).
+        carrinhoTable.getSelectionModel().selectedItemProperty().addListener((o, antigo, sel) -> {
+            boolean editavel = sel != null && sel.getQuantidadeDecimal() == null;
+            quantidadeField.setDisable(!editavel);
+            aplicar.setDisable(!editavel);
+            if (editavel && sel.getQuantidade() != null) {
+                quantidadeField.setText(String.valueOf(sel.getQuantidade()));
+            } else {
+                quantidadeField.clear();
+            }
+        });
+
+        qtyBar.getChildren().addAll(new Label("Quantidade:"), menos, mais, remover,
+                new Separator(Orientation.VERTICAL),
+                new Label("Definir:"), quantidadeField, aplicar);
 
         subtotalLabel = new Label("0,00");
         subtotalLabel.getStyleClass().add("pdv-subtotal");

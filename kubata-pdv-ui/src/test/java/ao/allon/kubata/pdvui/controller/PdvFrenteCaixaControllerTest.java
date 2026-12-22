@@ -220,4 +220,62 @@ class PdvFrenteCaixaControllerTest {
         assertTrue(controller.getCarrinho().isEmpty(),
                 "o carrinho deve ficar vazio após uma venda concluída");
     }
+
+    @Test
+    @DisplayName("Definir a quantidade de uma só vez actualiza a linha e os totais do carrinho")
+    void definirQuantidadeActualizaLinhaETotais() {
+        controller.adicionarProduto(produto(12L, "1212", new BigDecimal("100.00")));
+        ItemFatura item = controller.getCarrinho().get(0);
+
+        controller.definirQuantidade(item, 5);
+
+        assertEquals(5, item.getQuantidade());
+        // 5 × 100,00 = 500,00 + 14% IVA = 570,00
+        assertEquals(0, new BigDecimal("570.00").compareTo(item.getTotal()));
+        assertEquals(0, new BigDecimal("570.00").compareTo(controller.getTotalCarrinho()));
+    }
+
+    @Test
+    @DisplayName("Definir quantidade zero remove o artigo do carrinho")
+    void definirQuantidadeZeroRemoveArtigo() {
+        controller.adicionarProduto(produto(13L, "1313", new BigDecimal("10.00")));
+
+        controller.definirQuantidade(controller.getCarrinho().get(0), 0);
+
+        assertTrue(controller.getCarrinho().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Definir quantidade num artigo pesável actualiza os kg e o total")
+    void definirQuantidadeEmArtigoPesavelActualizaKg() {
+        controller.adicionarProdutoPorPeso(produto(14L, "1414", new BigDecimal("2.00")), new BigDecimal("1.250"));
+        ItemFatura item = controller.getCarrinho().get(0);
+
+        controller.definirQuantidade(item, 3);
+
+        assertEquals(0, new BigDecimal("3.000").compareTo(item.getQuantidadeDecimal()));
+        // 3 × 2,00 = 6,00 + 14% IVA = 6,84
+        assertEquals(0, new BigDecimal("6.84").compareTo(item.getTotal()));
+    }
+
+    @Test
+    @DisplayName("Item nulo é ignorado ao definir a quantidade")
+    void definirQuantidadeNulaIgnorada() {
+        controller.definirQuantidade(null, 5);
+        assertTrue(controller.getCarrinho().isEmpty());
+    }
+
+    @Test
+    @DisplayName("A validação do campo de quantidade aceita apenas inteiros positivos")
+    void validacaoDoCampoDeQuantidade() {
+        assertEquals(Integer.valueOf(5), PdvFrenteCaixaController.parseQuantidade("5"));
+        assertEquals(Integer.valueOf(12), PdvFrenteCaixaController.parseQuantidade("  12 "));
+        assertNull(PdvFrenteCaixaController.parseQuantidade("0"));
+        assertNull(PdvFrenteCaixaController.parseQuantidade("-3"));
+        assertNull(PdvFrenteCaixaController.parseQuantidade("2,5"));
+        assertNull(PdvFrenteCaixaController.parseQuantidade("2.5"));
+        assertNull(PdvFrenteCaixaController.parseQuantidade("abc"));
+        assertNull(PdvFrenteCaixaController.parseQuantidade(""));
+        assertNull(PdvFrenteCaixaController.parseQuantidade(null));
+    }
 }
