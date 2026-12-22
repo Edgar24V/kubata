@@ -15,10 +15,12 @@ import javafx.animation.TranslateTransition;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.concurrent.Task;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Control;
@@ -26,6 +28,7 @@ import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TextField;
@@ -185,6 +188,30 @@ public class KubataLoginView {
         return Math.max(min, Math.min(value, max));
     }
 
+    /**
+     * Aplica o tema Kubata (kubata.css) à cena do login, garantindo o mesmo
+     * visual em todos os módulos. Idempotente: não duplica a stylesheet.
+     */
+    private static void applyLoginTheme(Scene scene) {
+        var css = KubataLoginView.class.getResource("/ao/allon/kubata/core/ui/styles/kubata.css");
+        if (css != null) {
+            String url = css.toExternalForm();
+            if (!scene.getStylesheets().contains(url)) {
+                scene.getStylesheets().add(url);
+            }
+        }
+        Node sceneRoot = scene.getRoot();
+        if (sceneRoot != null) {
+            String style = sceneRoot.getStyle() == null ? "" : sceneRoot.getStyle();
+            if (!style.contains("-fx-accent")) {
+                sceneRoot.setStyle(style
+                        + " -fx-accent: #217346;"
+                        + " -fx-focus-color: #66BB6A;"
+                        + " -fx-selection-bar: #217346;");
+            }
+        }
+    }
+
     public Parent createView(Stage stage) {
         StackPane root = new StackPane();
         this.rootPane = root;
@@ -204,6 +231,14 @@ public class KubataLoginView {
 
         root.getChildren().addAll(backdrop, card);
         StackPane.setAlignment(card, Pos.CENTER);
+
+        // Garante o tema de login partilhado em qualquer módulo que use esta vista,
+        // independentemente do CSS que a aplicação principal carregar.
+        root.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (newScene != null) {
+                applyLoginTheme(newScene);
+            }
+        });
 
         installRoundedWindow(root);
         installWindowDragging(root, stage);
@@ -410,12 +445,7 @@ public class KubataLoginView {
         HBox controls = createWindowBar(stage);
         headerRight.getChildren().add(controls);
 
-        header.setOnMouseClicked(event -> {
-            if (event.getClickCount() == 2 && isHeaderTarget(event.getTarget())) {
-                toggleWindowMaximize(stage);
-                event.consume();
-            }
-        });
+        // Duplo clique no cabeçalho já não maximiza: o login mantém tamanho fixo.
 
         header.getChildren().addAll(icon, titleBox, spacer, headerRight);
         return header;
@@ -449,9 +479,8 @@ public class KubataLoginView {
                 Feather.MINUS, "Minimizar", "kubata-modal-window-control",
                 () -> stage.setIconified(true));
 
-        maximizeButton = createWindowControl(
-                Feather.MAXIMIZE_2, "Maximizar", "kubata-modal-window-control",
-                () -> toggleWindowMaximize(stage));
+        // A janela de login tem dimensão fixa: sem opção de maximizar.
+        maximizeButton = null;
 
         Button closeButton = createWindowControl(
                 Feather.X, "Fechar", "kubata-modal-window-control-danger",
@@ -460,7 +489,7 @@ public class KubataLoginView {
                     stage.close();
                 });
 
-        bar.getChildren().addAll(minimizeButton, maximizeButton, closeButton);
+        bar.getChildren().addAll(minimizeButton, closeButton);
         return bar;
     }
 
@@ -1514,8 +1543,26 @@ public class KubataLoginView {
             });
         }
 
-        StackPane.setAlignment(cardContent, Pos.CENTER);
-        dim.getChildren().add(cardContent);
+        // O StackPane redimensiona filhos redimensionáveis para preencher todo
+        // o ecrã; o ScrollPane limita a altura ao conteúdo e, no máximo, à
+        // janela menos margens, com scroll vertical quando necessário.
+        ScrollPane scrollPane = new ScrollPane(cardContent);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollPane.setMinSize(0, 0);
+        scrollPane.getStyleClass().add("login-overlay-scroll");
+
+        scrollPane.maxWidthProperty().bind(Bindings.createDoubleBinding(
+                () -> clamp(rootPane.getWidth() - 48, 280, 600),
+                rootPane.widthProperty()));
+        scrollPane.maxHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> clamp(rootPane.getHeight() - 48, 200, 720),
+                rootPane.heightProperty()));
+
+        StackPane.setAlignment(scrollPane, Pos.CENTER);
+        StackPane.setMargin(scrollPane, new Insets(24));
+        dim.getChildren().add(scrollPane);
         overlayPane = dim;
         rootPane.getChildren().add(dim);
     }

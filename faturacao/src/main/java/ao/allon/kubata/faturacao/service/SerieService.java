@@ -101,7 +101,7 @@ public class SerieService {
 
     @Transactional
     public synchronized Long getProximoNumero(Serie serie) {
-        Serie s = serieRepository.findById(serie.getId())
+        Serie s = serieRepository.findByIdForUpdate(serie.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Série não encontrada"));
         
         if (!s.isAtiva()) {
@@ -122,7 +122,7 @@ public class SerieService {
     
     @Transactional
     public synchronized void atualizarHashAnterior(Serie serie, String hash) {
-        Serie s = serieRepository.findById(serie.getId())
+        Serie s = serieRepository.findByIdForUpdate(serie.getId())
                 .orElseThrow(() -> new IllegalArgumentException("Série não encontrada"));
         s.setHashAnterior(hash);
         serieRepository.save(s);

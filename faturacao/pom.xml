@@ -214,6 +214,10 @@
                     <mainClass>ao.allon.kubata.faturacao.MainLauncher</mainClass>
                     <includeSystemScope>true</includeSystemScope>
                     <skip>false</skip>
+                    <!-- O artefacto principal mantém-se "thin" para poder ser
+                         usado como dependência (ex.: kubata-pdv-service);
+                         o executável fica em kubata-faturacao-*-exec.jar -->
+                    <classifier>exec</classifier>
                 </configuration>
             </plugin>
         </plugins>

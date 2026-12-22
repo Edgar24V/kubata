@@ -65,6 +65,9 @@ public class Produto extends BaseEntity {
     @Column(name = "localizacao")
     private String localizacao;
 
+    @Column(name = "imagem_url", length = 512)
+    private String imagemUrl;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "categoria_id")
     private Categoria categoria;
@@ -225,6 +228,14 @@ public class Produto extends BaseEntity {
 
     public void setLocalizacao(String localizacao) {
         this.localizacao = localizacao;
+    }
+
+    public String getImagemUrl() {
+        return imagemUrl;
+    }
+
+    public void setImagemUrl(String imagemUrl) {
+        this.imagemUrl = imagemUrl;
     }
 
     public Categoria getCategoria() {

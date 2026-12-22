@@ -6,6 +6,8 @@ import javafx.animation.ScaleTransition;
 import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -308,6 +310,11 @@ public class ModalManager {
         targetPane.show(loadingModal);
         animateIn(loadingModal);
 
+        ModalFrame loadingFrame = findFrame(targetPane);
+        if (loadingFrame != null) {
+            scheduleDialogFreeze(loadingFrame);
+        }
+
         if (task != null) {
             setupTaskHandlers(task, targetPane);
         }
@@ -607,6 +614,10 @@ public class ModalManager {
         targetPane.configureOverlayDismiss(config.closeOnOverlayClick);
         targetPane.show(dialog);
         animateIn(dialog);
+
+        if (frame != null) {
+            scheduleDialogFreeze(frame);
+        }
     }
 
     private void showScrollableModal(JMetroModalPane targetPane,
@@ -891,6 +902,64 @@ public class ModalManager {
 
         frame.maximized = false;
         updateMaximizeButton(frame);
+
+        // Repõe os mínimos normais e volta a congelar o tamanho padrão.
+        frame.dialog.setMinWidth(frame.config != null && frame.config.minWidth > 0
+                ? frame.config.minWidth : 0);
+        frame.dialog.setMinHeight(frame.config != null && frame.config.minHeight > 0
+                ? frame.config.minHeight : 0);
+        scheduleDialogFreeze(frame, false);
+    }
+
+    /**
+     * Congela o tamanho do diálogo depois do primeiro layout. A partir daí
+     * o modal mantém sempre a mesma dimensão e permanece centrado quando a
+     * janela da aplicação é redimensionada ou maximizada.
+     */
+    private void scheduleDialogFreeze(ModalFrame frame) {
+        scheduleDialogFreeze(frame, true);
+    }
+
+    private void scheduleDialogFreeze(ModalFrame frame, boolean checkNow) {
+        InternalModalBox dialog = frame.dialog;
+        if (dialog == null) {
+            return;
+        }
+
+        ChangeListener<Number>[] listenerRef = new ChangeListener[1];
+        ChangeListener<Number> listener = (observable, oldValue, newValue) ->
+                maybeFreezeDialog(frame, dialog, listenerRef[0]);
+        listenerRef[0] = listener;
+
+        dialog.widthProperty().addListener(listener);
+        dialog.heightProperty().addListener(listener);
+
+        if (checkNow) {
+            maybeFreezeDialog(frame, dialog, listener);
+        }
+    }
+
+    private void maybeFreezeDialog(ModalFrame frame,
+                                   InternalModalBox dialog,
+                                   ChangeListener<Number> listener) {
+        if (frame.dialog != dialog || frame.maximized) {
+            return;
+        }
+
+        double width = dialog.getWidth();
+        double height = dialog.getHeight();
+
+        if (width <= 1 || height <= 1) {
+            return;
+        }
+
+        dialog.widthProperty().removeListener(listener);
+        dialog.heightProperty().removeListener(listener);
+
+        dialog.setMinWidth(width);
+        dialog.setMinHeight(height);
+        dialog.setMaxWidth(width);
+        dialog.setMaxHeight(height);
     }
 
     private void updateMaximizeButton(ModalFrame frame) {
@@ -1414,6 +1483,11 @@ public class ModalManager {
             setFocusTraversable(true);
             container.setMaxWidth(Double.MAX_VALUE);
             container.setMaxHeight(Double.MAX_VALUE);
+
+            // Por defeito o diálogo ajusta-se ao conteúdo; sem isto o
+            // StackPane da overlay esticava o modal para a janela inteira.
+            setMaxWidth(Region.USE_PREF_SIZE);
+            setMaxHeight(Region.USE_PREF_SIZE);
         }
 
         void addContent(Node content) {

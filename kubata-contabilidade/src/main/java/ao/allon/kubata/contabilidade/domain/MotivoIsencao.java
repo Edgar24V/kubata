@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLRestriction;
 
-@Entity
+@Entity(name = "ContabilidadeMotivoIsencao")
 @Table(name = "motivos_isencao")
 @SQLDelete(sql = "UPDATE motivos_isencao SET active = false WHERE id = ?")
 @SQLRestriction("active = true")

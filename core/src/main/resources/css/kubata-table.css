@@ -173,7 +173,7 @@
    ============================================================ */
 .pagination-bar {
     -fx-background-color: #ffffff;
-    -fx-border-color: #d7dee8-soft transparent transparent transparent;
+    -fx-border-color: #d7dee8 transparent transparent transparent;
     -fx-padding: 10px 12px;
 }
 
@@ -227,7 +227,7 @@
 
 .table-pager {
     -fx-background-color: #ffffff;
-    -fx-border-color: #d7dee8-soft transparent transparent transparent;
+    -fx-border-color: #d7dee8 transparent transparent transparent;
     -fx-border-width: 1px 0 0 0;
     -fx-padding: 7px 10px;
 }

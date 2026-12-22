@@ -180,12 +180,20 @@ public final class PermissionCatalog {
 
         switch (moduleKey) {
             case "FATURACAO" -> addFaturacao(checks, optionKey);
+            case "FAT_ANULAR" -> add(checks, FATURACAO, "FATURAS", PermissaoPerfil.Operacao.ANULAR);
             case "CLIENTES" -> addCrud(checks, FATURACAO, "CLIENTES", optionKey);
             case "RECIBOS" -> addFaturacao(checks, optionKey);
             case "ESTOQUE", "INVENTARIO", "PRODUTOS" -> addEstoque(checks, optionKey);
             case "FORNECEDORES" -> addCrud(checks, COMPRAS, "FORNECEDORES", optionKey);
             case "COMPRAS" -> addCrud(checks, COMPRAS, "ENCOMENDAS", optionKey);
             case "PDV", "CAIXA" -> addFinanceiroCaixa(checks, optionKey);
+            case "PDV_ABRIR_CAIXA" -> {
+                add(checks, FINANCEIRO, "CAIXA", PermissaoPerfil.Operacao.VER);
+                add(checks, FATURACAO, "FATURAS", PermissaoPerfil.Operacao.CRIAR);
+            }
+            case "PDV_DESCONTO_MAX" -> add(checks, FATURACAO, "FATURAS", PermissaoPerfil.Operacao.EDITAR);
+            case "PDV_FECHAR_CAIXA", "PDV_SANGRIA_SUPRIMENTO" ->
+                    add(checks, FINANCEIRO, "CAIXA", PermissaoPerfil.Operacao.EDITAR);
             case "RELATORIOS" -> addRelatorios(checks, optionKey);
             case "SAFT", "AGT", "IMPOSTOS", "MOTIVOS_ISENCAO", "RETENCAO" ->
                     addFiscal(checks, optionKey);

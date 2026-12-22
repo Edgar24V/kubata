@@ -58,12 +58,6 @@ public class RibbonProgrammaticService {
 
         ribbon.addTab(buildInicio(opener, beanLookup));
         ribbon.addTab(buildGestao(opener, beanLookup));
-
-        RibbonTab modulos = buildModulos(user, opener, beanLookup);
-        if (modulos != null) {
-            ribbon.addTab(modulos);
-        }
-
         ribbon.addTab(buildSeguranca(opener, beanLookup));
         ribbon.addTab(buildFiscal(opener, beanLookup));
         ribbon.addTab(buildSistema(opener, beanLookup));
@@ -92,7 +86,7 @@ public class RibbonProgrammaticService {
         RibbonTab tab = new RibbonTab("Módulos");
         for (Map.Entry<String, List<ModuleWorkbenchLauncher.Funcionalidade>> entrada : porModulo.entrySet()) {
             RibbonGroup grupo = new RibbonGroup(entrada.getKey());
-            grupo.addSmallButtons(entrada.getValue().stream()
+            List<RibbonButton> botoes = entrada.getValue().stream()
                     .map(funcionalidade -> smallBtn(
                             funcionalidade.tabId(),
                             funcionalidade.titulo(),
@@ -106,7 +100,12 @@ public class RibbonProgrammaticService {
                                         true);
                                 registarAbertura(user, funcionalidade);
                             }))
-                    .toList());
+                    .toList();
+            // RibbonGroup aceita no máximo 3 botões SMALL por coluna —
+            // módulos com mais funcionalidades ocupam várias colunas.
+            for (int i = 0; i < botoes.size(); i += 3) {
+                grupo.addSmallButtons(botoes.subList(i, Math.min(i + 3, botoes.size())));
+            }
             tab.addGroup(grupo);
         }
         return tab;
@@ -156,6 +155,12 @@ public class RibbonProgrammaticService {
                 "Criar ou remover dados de demonstração (empresa, utilizadores de teste e dados mestres de amostra)",
                 () -> opener.open("dados_demo", "Dados de Demonstração", () -> bl.apply(DadosDemonstracaoView.class), true)));
         tab.addGroup(dados);
+
+        RibbonGroup pdv = new RibbonGroup("Frente de Loja / PDV");
+        pdv.addLargeButton(largeBtn("postos_pdv", "Postos PDV", Feather.MONITOR,
+                "Configurar terminais PDV, armazém, série documental e impressora térmica",
+                () -> opener.open("postos_pdv", "Postos PDV", () -> bl.apply(PostosPdvView.class), true)));
+        tab.addGroup(pdv);
 
         return tab;
     }

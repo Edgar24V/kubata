@@ -7,7 +7,7 @@ import org.hibernate.annotations.SQLRestriction;
 
 import java.math.BigDecimal;
 
-@Entity
+@Entity(name = "ContabilidadeImposto")
 @Table(name = "impostos")
 @SQLDelete(sql = "UPDATE impostos SET active = false WHERE id = ?")
 @SQLRestriction("active = true")

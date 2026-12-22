@@ -1,0 +1,671 @@
+/* ════════════════════════════════════════════════════════════════════════════
+   KUBATA PDV — Tema corporativo verde Kubata (mesma paleta do Administrator)
+   Fluent Design · JavaFX CSS
+   ════════════════════════════════════════════════════════════════════════════ */
+
+.pdv-root, .pdv-dialog {
+  /* ── Paleta Base (sincronizada com admin.css) ── */
+  -color-dark: #1b1f24;
+  -color-light: #ffffff;
+  -color-base-0: #f6f8fa;
+  -color-base-1: #eaeef2;
+  -color-base-2: #d0d7de;
+  -color-base-3: #afb8c1;
+  -color-base-4: #8c959f;
+  -color-base-5: #6e7781;
+  -color-base-6: #57606a;
+  -color-base-7: #424a53;
+  -color-base-8: #32383f;
+  -color-base-9: #24292f;
+
+  /* ── Paleta Verde Kubata ── */
+  -kubata-green-dark:   #1A5C35;
+  -kubata-green:        #217346;
+  -kubata-green-medium: #217346;
+  -kubata-green-light:  #66BB6A;
+  -kubata-green-pale:   #E8F5E9;
+  -kubata-green-border: #A5D6A7;
+
+  -kubata-gray-50:  #f6f8fa;
+  -kubata-gray-100: #eaeef2;
+  -kubata-gray-200: #d0d7de;
+  -kubata-gray-300: #afb8c1;
+  -kubata-gray-400: #8c959f;
+  -kubata-gray-500: #6e7781;
+  -kubata-gray-600: #57606a;
+  -kubata-gray-700: #424a53;
+  -kubata-gray-800: #32383f;
+  -kubata-gray-900: #24292f;
+
+  /* ── Variáveis Funcionais ── */
+  -color-fg-default: #24292f;
+  -color-fg-muted: #57606a;
+  -color-fg-subtle: #6e7781;
+  -color-fg-emphasis: #ffffff;
+  -color-bg-default: #ffffff;
+  -color-bg-overlay: #ffffff;
+  -color-bg-subtle: #f6f8fa;
+  -color-bg-inset: #f6f8fa;
+  -color-border-default: #d0d7de;
+  -color-border-muted: #d0d7de;
+  -color-border-subtle: #ddddde;
+
+  -color-accent-fg: #217346;
+  -color-accent-emphasis: #217346;
+  -color-accent-muted: rgba(33, 115, 70, 0.4);
+  -color-accent-subtle: #E8F5E9;
+
+  -fx-accent: #217346;
+  -fx-focus-color: #66BB6A;
+  -fx-selection-bar: #217346;
+  -fx-background: -color-bg-default;
+  -fx-foreground: -color-fg-default;
+
+  -pdv-font: "Segoe UI", "Inter", sans-serif;
+  -pdv-radius: 6px;
+}
+
+/* ═══ Layout raiz ═══ */
+.pdv-root {
+  -fx-font-family: "Segoe UI", sans-serif;
+  -fx-font-size: 13px;
+  -fx-background-color: -kubata-gray-50;
+}
+
+.pdv-caixa-status {
+  -fx-font-weight: bold;
+  -fx-font-size: 13px;
+}
+
+.pdv-caixa-aberto {
+  -fx-text-fill: #8ff0b3;
+}
+
+.pdv-caixa-fechado {
+  -fx-text-fill: #ff9d9d;
+}
+
+/* ═══ Botões (estilo Fluent/Kubata) ═══ */
+.pdv-root .button,
+.pdv-dialog .button {
+  -fx-background-color: -kubata-gray-100;
+  -fx-background-radius: 4px;
+  -fx-border-color: -kubata-gray-300;
+  -fx-border-radius: 4px;
+  -fx-text-fill: -color-fg-default;
+  -fx-font-family: "Segoe UI", sans-serif;
+  -fx-font-size: 12.5px;
+  -fx-padding: 5 12;
+  -fx-cursor: hand;
+}
+
+.pdv-root .button:hover,
+.pdv-dialog .button:hover {
+  -fx-background-color: -kubata-gray-200;
+  -fx-border-color: -kubata-gray-400;
+}
+
+.pdv-root .button:pressed,
+.pdv-dialog .button:pressed {
+  -fx-background-color: -kubata-gray-300;
+}
+
+.pdv-root .button:disabled,
+.pdv-dialog .button:disabled {
+  -fx-opacity: 0.5;
+}
+
+/* ═══ Barra de acções de caixa (substitui o antigo Ribbon) ═══ */
+.pdv-action-bar {
+  -fx-background-color: -color-bg-default;
+  -fx-border-color: transparent transparent -kubata-gray-200 transparent;
+  -fx-border-width: 0 0 1 0;
+}
+
+.pdv-action-bar .button {
+  -fx-background-color: transparent;
+  -fx-background-radius: 4px;
+  -fx-border-color: -kubata-gray-300;
+  -fx-border-radius: 4px;
+  -fx-text-fill: -color-fg-default;
+  -fx-font-size: 12.5px;
+  -fx-padding: 4 10;
+  -fx-cursor: hand;
+}
+
+.pdv-action-bar .button:hover {
+  -fx-background-color: -kubata-green-pale;
+  -fx-border-color: -kubata-green;
+}
+
+.pdv-action-bar .button:pressed {
+  -fx-background-color: -kubata-green-border;
+  -fx-border-color: -kubata-green;
+}
+
+.pdv-action-bar .separator:vertical .line {
+  -fx-border-color: transparent -kubata-gray-200 transparent transparent;
+  -fx-border-width: 0 1 0 0;
+}
+
+/* Botão principal — Receber */
+.pdv-receber {
+  -fx-background-color: -kubata-green;
+  -fx-text-fill: white;
+  -fx-font-weight: bold;
+  -fx-font-size: 16px;
+  -fx-padding: 10 18;
+  -fx-background-radius: 6px;
+  -fx-border-radius: 6px;
+  -fx-border-color: transparent;
+}
+
+.pdv-receber:hover {
+  -fx-background-color: -kubata-green-light;
+}
+
+.pdv-receber:pressed {
+  -fx-background-color: -kubata-green-dark;
+}
+
+.pdv-receber:disabled {
+  -fx-opacity: 0.55;
+}
+
+/* ═══ Campos de texto / combo / spinner ═══ */
+.pdv-root .text-field,
+.pdv-root .combo-box,
+.pdv-root .text-area,
+.pdv-dialog .text-field,
+.pdv-dialog .combo-box {
+  -fx-background-color: white;
+  -fx-background-radius: 4px;
+  -fx-border-color: -kubata-gray-300;
+  -fx-border-radius: 4px;
+  -fx-text-fill: -color-fg-default;
+  -fx-prompt-text-fill: -color-fg-subtle;
+}
+
+.pdv-root .text-field:focused,
+.pdv-dialog .text-field:focused {
+  -fx-border-color: -kubata-green;
+  -fx-border-width: 2;
+  -fx-effect: dropshadow(gaussian, rgba(33,115,70,0.25), 4, 0, 0, 0);
+}
+
+.pdv-root .combo-box .arrow-button {
+  -fx-background-color: -kubata-gray-100;
+  -fx-background-radius: 0 4px 4px 0;
+}
+
+/* ═══ ListView (produtos) ═══ */
+.pdv-root .list-view {
+  -fx-background-color: white;
+  -fx-background-radius: 6px;
+  -fx-border-color: -kubata-gray-200;
+  -fx-border-radius: 6px;
+}
+
+.pdv-root .list-view .list-cell {
+  -fx-text-fill: -color-fg-default;
+  -fx-padding: 6 10;
+}
+
+.pdv-root .list-view .list-cell:filled:selected,
+.pdv-root .list-view .list-cell:filled:selected:focused {
+  -fx-background-color: -kubata-green-pale;
+  -fx-text-fill: -color-fg-default;
+}
+
+.pdv-root .list-view .list-cell:filled:hover {
+  -fx-background-color: -kubata-gray-100;
+}
+
+/* ═══ TableView (carrinho) ═══ */
+.pdv-root .table-view {
+  -fx-background-color: white;
+  -fx-background-radius: 6px;
+  -fx-border-color: -kubata-gray-200;
+  -fx-border-radius: 6px;
+  -fx-table-cell-border-color: transparent;
+}
+
+.pdv-root .table-view .column-header-background {
+  -fx-background-color: -kubata-green-dark;
+  -fx-background-radius: 6px 6px 0 0;
+}
+
+.pdv-root .table-view .column-header .label {
+  -fx-text-fill: white;
+  -fx-font-weight: bold;
+  -fx-padding: 6 10;
+}
+
+.pdv-root .table-view .table-cell {
+  -fx-text-fill: -color-fg-default;
+  -fx-padding: 6 10;
+  -fx-border-color: transparent transparent -kubata-gray-100 transparent;
+}
+
+.pdv-root .table-view .table-cell:selected {
+  -fx-background-color: -kubata-green-pale;
+}
+
+.pdv-root .table-view .table-row-cell:selected {
+  -fx-background-color: -kubata-green-pale;
+}
+
+.pdv-root .table-view .placeholder .label {
+  -fx-text-fill: -color-fg-subtle;
+}
+
+/* ═══ Separador de painéis ═══ */
+.pdv-root .split-pane:horizontal > .split-pane-divider {
+  -fx-background-color: -kubata-gray-200;
+  -fx-padding: 1;
+}
+
+/* ═══ Labels ═══ */
+.pdv-root .label {
+  -fx-text-fill: -color-fg-default;
+}
+
+.pdv-label-muted {
+  -fx-text-fill: -color-fg-muted;
+}
+
+.pdv-total {
+  -fx-font-size: 26px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -kubata-green-dark;
+}
+
+.pdv-subtotal {
+  -fx-font-size: 14px;
+  -fx-text-fill: -color-fg-muted;
+}
+
+/* ═══ Status bar ═══ */
+.pdv-statusbar {
+  -fx-background-color: -kubata-gray-100;
+  -fx-padding: 6 12;
+  -fx-border-color: -kubata-gray-200 transparent transparent transparent;
+  -fx-border-width: 1 0 0 0;
+}
+
+.pdv-statusbar .label {
+  -fx-text-fill: -color-fg-muted;
+}
+
+/* Ponto de estado do caixa (verde = aberto / vermelho = fechado) */
+.pdv-status-dot {
+  -fx-min-width: 9px;
+  -fx-pref-width: 9px;
+  -fx-max-width: 9px;
+  -fx-min-height: 9px;
+  -fx-pref-height: 9px;
+  -fx-max-height: 9px;
+  -fx-background-radius: 5px;
+  -fx-background-color: -kubata-gray-400;
+}
+
+.pdv-status-dot-aberto {
+  -fx-background-color: -kubata-green;
+}
+
+.pdv-status-dot-fechado {
+  -fx-background-color: #d64545;
+}
+
+/* Selector de posto na barra de estado */
+.pdv-status-field {
+  -fx-pref-height: 24px;
+  -fx-font-size: 12px;
+}
+
+.pdv-status-field .list-cell {
+  -fx-text-fill: -color-fg-default;
+}
+
+/* ═══ Diálogos ═══ */
+.pdv-dialog .dialog-pane {
+  -fx-background-color: white;
+}
+
+.pdv-dialog .header-panel {
+  -fx-background-color: -kubata-green-pale;
+}
+
+.pdv-dialog .label {
+  -fx-text-fill: -color-fg-default;
+}
+
+/* ScrollBars discretos */
+.pdv-root .scroll-bar:vertical .thumb,
+.pdv-dialog .scroll-bar:vertical .thumb {
+  -fx-background-color: -kubata-gray-300;
+  -fx-background-radius: 4px;
+}
+
+.pdv-root .scroll-bar:vertical .thumb:hover,
+.pdv-dialog .scroll-bar:vertical .thumb:hover {
+  -fx-background-color: -kubata-gray-400;
+}
+
+.pdv-root .scroll-bar:vertical .increment-button,
+.pdv-root .scroll-bar:vertical .decrement-button,
+.pdv-dialog .scroll-bar:vertical .increment-button,
+.pdv-dialog .scroll-bar:vertical .decrement-button {
+  -fx-background-color: transparent;
+}
+
+/* ═══ Barra de título (cabeçalho verde) ═══
+   Regras com prefixo .pdv-root para vencerem a especificidade de
+   ".pdv-root .label" / ".pdv-root .button" acima: texto branco e
+   botões de janela transparentes. */
+.pdv-root .title-bar-app-name {
+  -fx-text-fill: #ffffff;
+  -fx-font-size: 12px;
+  -fx-font-weight: 800;
+}
+
+.pdv-root .title-bar-user-label {
+  -fx-text-fill: #ffffff;
+  -fx-font-size: 11px;
+  -fx-font-weight: 600;
+}
+
+.pdv-root .title-bar-user-avatar {
+  -fx-background-color: #ffffff;
+  -fx-text-fill: #185b39;
+}
+
+.pdv-root .title-bar-search-box {
+  -fx-background-color: rgba(255, 255, 255, 0.14);
+  -fx-background-radius: 7px;
+  -fx-border-color: rgba(255, 255, 255, 0.18);
+  -fx-border-radius: 7px;
+  -fx-border-width: 1px;
+  -fx-text-fill: #ffffff;
+  -fx-prompt-text-fill: rgba(255, 255, 255, 0.72);
+}
+
+.pdv-root .title-bar-search-box:hover {
+  -fx-background-color: rgba(255, 255, 255, 0.19);
+  -fx-border-color: rgba(255, 255, 255, 0.30);
+}
+
+.pdv-root .title-bar-search-box:focused {
+  -fx-background-color: #ffffff;
+  -fx-border-color: #b8e4c8;
+  -fx-text-fill: #1f2937;
+  -fx-prompt-text-fill: #78838d;
+}
+
+.pdv-root .title-bar-user-menu {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-text-fill: #ffffff;
+  -fx-mark-color: #ffffff;
+}
+
+.pdv-root .title-bar-user-menu:hover,
+.pdv-root .title-bar-user-menu:showing {
+  -fx-background-color: rgba(255, 255, 255, 0.13);
+}
+
+.pdv-root .title-bar-user-menu > .arrow-button > .arrow {
+  -fx-background-color: rgba(255, 255, 255, 0.90);
+}
+
+.pdv-root .title-bar-control-btn,
+.pdv-root .title-bar-close-btn {
+  -fx-background-color: transparent;
+  -fx-background-radius: 0;
+  -fx-border-color: transparent;
+  -fx-border-width: 0;
+  -fx-text-fill: #ffffff;
+  -fx-padding: 0;
+  -fx-min-width: 44px;
+  -fx-pref-width: 44px;
+  -fx-max-width: 44px;
+  -fx-min-height: 42px;
+  -fx-pref-height: 42px;
+  -fx-max-height: 42px;
+}
+
+.pdv-root .title-bar-control-btn .ikonli-font-icon,
+.pdv-root .title-bar-close-btn .ikonli-font-icon {
+  -fx-icon-color: #ffffff;
+  -fx-icon-size: 15px;
+}
+
+.pdv-root .title-bar-control-btn:hover {
+  -fx-background-color: rgba(255, 255, 255, 0.13);
+  -fx-border-color: transparent;
+}
+
+.pdv-root .title-bar-close-btn:hover {
+  -fx-background-color: #c42b3a;
+  -fx-border-color: transparent;
+}
+
+/* ═══ Catálogo de artigos — grelha de cartões moderna ═══ */
+.pdv-catalogo {
+  -fx-background-color: transparent;
+  -fx-background-insets: 0;
+  -fx-padding: 0;
+  -fx-border-color: transparent;
+}
+
+.pdv-catalogo .virtual-flow,
+.pdv-catalogo .virtual-flow .clipped-container .sheet {
+  -fx-background-color: transparent;
+}
+
+.pdv-catalogo .list-cell {
+  -fx-background-color: transparent;
+  -fx-padding: 3 2;
+}
+
+.pdv-catalogo .list-cell:filled:hover,
+.pdv-catalogo .list-cell:filled:selected,
+.pdv-catalogo .list-cell:filled:selected:focused {
+  -fx-background-color: transparent;
+}
+
+.pdv-root .pdv-catalogo-card {
+  -fx-background-color: -color-bg-default;
+  -fx-background-radius: 8px;
+  -fx-border-color: -kubata-gray-200;
+  -fx-border-radius: 8px;
+  -fx-border-width: 1px;
+  -fx-padding: 8 10;
+}
+
+.pdv-catalogo .list-cell:filled:hover .pdv-catalogo-card {
+  -fx-background-color: -kubata-green-pale;
+  -fx-border-color: -kubata-green-border;
+}
+
+.pdv-catalogo .list-cell:filled:selected .pdv-catalogo-card {
+  -fx-background-color: -kubata-green-pale;
+  -fx-border-color: -kubata-green;
+  -fx-effect: dropshadow(gaussian, rgba(33, 115, 70, 0.20), 6, 0, 0, 1);
+}
+
+.pdv-root .pdv-catalogo-thumb {
+  -fx-background-color: -kubata-gray-50;
+  -fx-background-radius: 6px;
+  -fx-border-color: -kubata-gray-200;
+  -fx-border-radius: 6px;
+  -fx-border-width: 1px;
+}
+
+.pdv-root .pdv-catalogo-nome {
+  -fx-font-size: 13.5px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -color-fg-default;
+}
+
+.pdv-root .pdv-catalogo-meta {
+  -fx-font-size: 11.5px;
+  -fx-text-fill: -color-fg-muted;
+}
+
+.pdv-root .pdv-catalogo-preco {
+  -fx-font-size: 15px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -kubata-green-dark;
+}
+
+.pdv-root .pdv-catalogo-stock {
+  -fx-font-size: 11px;
+  -fx-font-weight: bold;
+  -fx-padding: 1 7;
+  -fx-background-radius: 9px;
+}
+
+.pdv-root .pdv-catalogo-stock-ok {
+  -fx-text-fill: -kubata-green-dark;
+  -fx-background-color: -kubata-green-pale;
+}
+
+.pdv-root .pdv-catalogo-stock-low {
+  -fx-text-fill: #8a5a00;
+  -fx-background-color: #fff4d6;
+}
+
+.pdv-root .pdv-catalogo-stock-zero {
+  -fx-text-fill: #b42318;
+  -fx-background-color: #fde7e6;
+}
+
+.pdv-root .pdv-catalogo-add {
+  -fx-background-color: -kubata-green;
+  -fx-background-radius: 6px;
+  -fx-border-color: transparent;
+  -fx-min-width: 34px;
+  -fx-min-height: 34px;
+  -fx-pref-width: 34px;
+  -fx-pref-height: 34px;
+  -fx-padding: 0;
+  -fx-cursor: hand;
+}
+
+.pdv-root .pdv-catalogo-add:hover {
+  -fx-background-color: -kubata-green-light;
+  -fx-border-color: transparent;
+}
+
+.pdv-root .pdv-catalogo-add:pressed {
+  -fx-background-color: -kubata-green-dark;
+}
+
+.pdv-root .pdv-catalogo-add:disabled {
+  -fx-opacity: 0.4;
+}
+
+/* Filtro por categoria no topo do catálogo */
+.pdv-categoria-filter {
+  -fx-pref-height: 30px;
+  -fx-font-size: 12.5px;
+}
+
+/* ═══ Ecrã do Cliente (display secundário do PDV) ═══ */
+.pdv-root.pdv-cliente {
+  -fx-background-color: #ffffff;
+}
+
+.pdv-root .pdv-cliente-header {
+  -fx-background-color: linear-gradient(to right, -kubata-green-dark, -kubata-green);
+}
+
+.pdv-root .pdv-cliente-marca {
+  -fx-text-fill: #ffffff;
+  -fx-font-size: 22px;
+  -fx-font-weight: 800;
+}
+
+.pdv-root .pdv-cliente-sub {
+  -fx-text-fill: rgba(255, 255, 255, 0.85);
+  -fx-font-size: 13px;
+}
+
+.pdv-root .pdv-cliente-mensagem {
+  -fx-font-size: 19px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -kubata-green-dark;
+}
+
+.pdv-cliente-lista {
+  -fx-background-color: transparent;
+  -fx-border-color: transparent;
+  -fx-background-insets: 0;
+}
+
+.pdv-cliente-lista .virtual-flow,
+.pdv-cliente-lista .virtual-flow .clipped-container .sheet {
+  -fx-background-color: transparent;
+}
+
+.pdv-cliente-lista .list-cell {
+  -fx-background-color: transparent;
+  -fx-padding: 9 18;
+  -fx-border-color: transparent transparent -kubata-gray-100 transparent;
+  -fx-border-width: 0 0 1 0;
+}
+
+.pdv-root .pdv-cliente-item-desc {
+  -fx-font-size: 16px;
+  -fx-text-fill: -color-fg-default;
+}
+
+.pdv-root .pdv-cliente-item-qtd {
+  -fx-font-size: 12.5px;
+  -fx-text-fill: -color-fg-muted;
+}
+
+.pdv-root .pdv-cliente-item-total {
+  -fx-font-size: 17px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -color-fg-default;
+}
+
+.pdv-root .pdv-cliente-placeholder {
+  -fx-text-fill: -color-fg-subtle;
+  -fx-font-size: 14px;
+}
+
+.pdv-root .pdv-cliente-totais {
+  -fx-background-color: -kubata-gray-50;
+  -fx-border-color: -kubata-gray-200 transparent transparent transparent;
+  -fx-border-width: 1 0 0 0;
+}
+
+.pdv-root .pdv-cliente-count {
+  -fx-text-fill: -color-fg-muted;
+  -fx-font-size: 13px;
+}
+
+.pdv-root .pdv-cliente-rotulo {
+  -fx-text-fill: -color-fg-muted;
+  -fx-font-size: 15px;
+}
+
+.pdv-root .pdv-cliente-valor {
+  -fx-text-fill: -color-fg-default;
+  -fx-font-size: 15px;
+  -fx-font-weight: bold;
+}
+
+.pdv-root .pdv-cliente-total {
+  -fx-text-fill: -kubata-green-dark;
+  -fx-font-size: 30px;
+  -fx-font-weight: 800;
+}
+
+.pdv-root .pdv-cliente-linha-total .pdv-cliente-rotulo {
+  -fx-text-fill: -color-fg-default;
+  -fx-font-weight: bold;
+}

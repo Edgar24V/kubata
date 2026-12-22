@@ -27,6 +27,8 @@
         <module>kubata-financeiro</module>
         <module>kubata-contabilidade</module>
         <module>kubata-fiscal</module>
+        <module>kubata-pdv-service</module>
+        <module>kubata-pdv-ui</module>
     </modules>
 
     <properties>
@@ -48,6 +50,16 @@
             <dependency>
                 <groupId>ao.allon</groupId>
                 <artifactId>kubata-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ao.allon</groupId>
+                <artifactId>kubata-faturacao</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>ao.allon</groupId>
+                <artifactId>kubata-pdv-service</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <!-- JavaFX -->

@@ -1,8 +1,10 @@
 package ao.allon.kubata.admin.ui.component;
 
+import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Side;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBase;
@@ -16,7 +18,10 @@ import javafx.scene.control.TextInputControl;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.*;
+import javafx.scene.paint.Color;
 import javafx.stage.Stage;
+import javafx.util.Duration;
+import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
 import org.kordamp.ikonli.materialdesign2.MaterialDesignM;
 import org.kordamp.ikonli.materialdesign2.MaterialDesignF;
@@ -43,6 +48,7 @@ public class CustomTitleBar extends HBox {
     private double dragOffsetY;
 
     private Consumer<String> onSearchCallback;
+    private Consumer<String> onSearchTextChangedCallback;
     private Runnable onUserInfoCallback;
     private Runnable onLogoutCallback;
     private Runnable onWindowCloseCallback;
@@ -73,39 +79,99 @@ public class CustomTitleBar extends HBox {
         HBox.setHgrow(leftSpacer, Priority.SOMETIMES);
         leftSpacer.setMinWidth(24);
 
-        // ── Campo de Pesquisa ───────────────────────────────
+        // ── Campo de Pesquisa com debounce, botão limpar e popup ─
         searchField = new TextField();
-        searchField.setPromptText("Pesquisar páginas e comandos...");
+        searchField.setPromptText("Pesquisar páginas e comandos... (Ctrl+K)");
         searchField.getStyleClass().add("title-bar-search-box");
+        searchField.setStyle("-fx-padding: 6px 30px 6px 30px;");
         searchField.setMaxWidth(Double.MAX_VALUE);
 
-        // Ícone de pesquisa (sobreposição visual)
         FontIcon searchIcon = new FontIcon(MaterialDesignM.MAGNIFY);
         searchIcon.setIconSize(14);
-        searchIcon.setIconColor(javafx.scene.paint.Color.web("rgba(255,255,255,0.70)"));
+        searchIcon.setIconColor(Color.web("rgba(255,255,255,0.75)"));
         searchIcon.setMouseTransparent(true);
 
-        // Container do campo de pesquisa com ícone
-        searchContainer = new StackPane();
+        FontIcon clearIcon = new FontIcon(Feather.X);
+        clearIcon.setIconSize(12);
+        clearIcon.setIconColor(Color.web("rgba(255,255,255,0.80)"));
+
+        Button clearBtn = new Button();
+        clearBtn.setGraphic(clearIcon);
+        clearBtn.setTooltip(new Tooltip("Limpar pesquisa (Esc)"));
+        clearBtn.setFocusTraversable(false);
+        clearBtn.setCursor(Cursor.HAND);
+        clearBtn.setStyle("-fx-background-color: transparent; -fx-padding: 2 5 2 5;");
+        clearBtn.setVisible(false);
+        clearBtn.setManaged(false);
+        clearBtn.setOnAction(e -> {
+            clearSearch();
+            searchField.requestFocus();
+        });
+
+        searchField.focusedProperty().addListener((obs, wasFocused, focused) -> {
+            Color iconColor = focused ? Color.web("#57606a") : Color.web("rgba(255,255,255,0.75)");
+            searchIcon.setIconColor(iconColor);
+            clearIcon.setIconColor(focused ? Color.web("#57606a") : Color.web("rgba(255,255,255,0.80)"));
+            if (!focused) {
+                searchResultsPopup.hide();
+            }
+        });
+
+        searchContainer = new StackPane(searchField, searchIcon, clearBtn);
         searchContainer.setAlignment(Pos.CENTER_LEFT);
-        searchContainer.setMinWidth(190);
-        searchContainer.setPrefWidth(390);
-        searchContainer.setMaxWidth(560);
+        searchContainer.setMinWidth(210);
+        searchContainer.setPrefWidth(410);
+        searchContainer.setMaxWidth(580);
         HBox.setHgrow(searchContainer, Priority.ALWAYS);
-        searchContainer.getChildren().addAll(searchField);
-
-        // Posicionamento do ícone dentro do campo
         searchIcon.setTranslateX(10);
-        searchContainer.getChildren().add(searchIcon);
+        clearBtn.setTranslateX(-6);
         StackPane.setAlignment(searchIcon, Pos.CENTER_LEFT);
+        StackPane.setAlignment(clearBtn, Pos.CENTER_RIGHT);
 
-        // Acção ao pressionar Enter
+        searchResultsPopup.setAutoHide(true);
+        searchResultsPopup.setHideOnEscape(true);
+
+        PauseTransition searchDebounce = new PauseTransition(Duration.millis(120));
+        searchDebounce.setOnFinished(ev -> {
+            if (onSearchTextChangedCallback != null) {
+                onSearchTextChangedCallback.accept(searchField.getText());
+            }
+        });
+
+        searchField.textProperty().addListener((obs, oldVal, newVal) -> {
+            boolean hasText = newVal != null && !newVal.isEmpty();
+            clearBtn.setVisible(hasText);
+            clearBtn.setManaged(hasText);
+            if (!hasText) {
+                searchDebounce.stop();
+                searchResultsPopup.hide();
+                if (onSearchTextChangedCallback != null) {
+                    onSearchTextChangedCallback.accept("");
+                }
+            } else {
+                searchDebounce.playFromStart();
+            }
+        });
+
         searchField.setOnKeyPressed(e -> {
             if (e.getCode() == KeyCode.ENTER) {
-                triggerSearch(searchField.getText().trim());
+                searchDebounce.stop();
+                triggerSearch(searchField.getText() == null ? "" : searchField.getText().trim());
+                e.consume();
             } else if (e.getCode() == KeyCode.ESCAPE) {
-                searchResultsPopup.hide();
-                searchField.clear();
+                searchDebounce.stop();
+                clearSearch();
+                e.consume();
+            } else if (e.getCode() == KeyCode.DOWN) {
+                if (searchResultsPopup.isShowing()) {
+                    searchResultsPopup.requestFocus();
+                } else {
+                    searchDebounce.stop();
+                    if (onSearchTextChangedCallback != null) {
+                        onSearchTextChangedCallback.accept(searchField.getText());
+                    }
+                }
+                e.consume();
             }
         });
 
@@ -214,6 +280,19 @@ public class CustomTitleBar extends HBox {
 
     public void setOnSearch(Consumer<String> callback) {
         this.onSearchCallback = callback;
+    }
+
+    public void setOnSearchTextChanged(Consumer<String> callback) {
+        this.onSearchTextChangedCallback = callback;
+    }
+
+    public void focusSearch() {
+        searchField.requestFocus();
+        searchField.selectAll();
+    }
+
+    public void hideSearchResults() {
+        searchResultsPopup.hide();
     }
 
     public void setOnUserInfo(Runnable callback) {

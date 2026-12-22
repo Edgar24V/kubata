@@ -57,6 +57,7 @@ public class ProdutoFormView extends BorderPane {
     private final SearchableComboBox<Categoria> cbCategoria = new SearchableComboBox<>();
     private final ComboBox<UnidadeMedida> cbUnidade = new ComboBox<>();
     private final TextField txtMarca = new TextField();
+    private final TextField txtImagemUrl = new TextField();
 
     // ── Identificação & Stock ────────────────────────────────────────────────
     private final ComboBox<String> cbBarcodeType = new ComboBox<>();
@@ -247,6 +248,8 @@ public class ProdutoFormView extends BorderPane {
         txtDescricao.setPrefRowCount(3);
         applyTextLimit(txtNome, 100);
         applyTextLimit(txtMarca, 50);
+        applyTextLimit(txtImagemUrl, 512);
+        txtImagemUrl.setPromptText("https://.../imagem.png");
 
         int r = 0;
         Label lblNome = formLabel("Nome *", Feather.TAG);
@@ -256,6 +259,11 @@ public class ProdutoFormView extends BorderPane {
 
         g.addRow(r++, formLabel("Categoria", Feather.FOLDER), cbCategoria,
                       formLabel("Marca", Feather.AWARD),      txtMarca);
+
+        Label lblImagem = formLabel("Imagem (URL)", Feather.IMAGE);
+        g.add(lblImagem, 0, r);
+        span(txtImagemUrl, g, r, 1, 3);
+        r++;
 
         g.addRow(r++, formLabel("Unidade *", Feather.BOX),    cbUnidade,
                       new Label(), new Label()); // Spacer
@@ -409,6 +417,7 @@ public class ProdutoFormView extends BorderPane {
         txtDescricao.setText(safe(original.getDescricao()));
         cbCategoria.setValue(original.getCategoria());
         txtMarca.setText(safe(original.getMarca()));
+        txtImagemUrl.setText(safe(original.getImagemUrl()));
         cbUnidade.setValue(original.getUnidadeMedida());
         
         cbBarcodeType.setValue(detectBarcodeType(original.getCodigoBarra()));
@@ -452,6 +461,8 @@ public class ProdutoFormView extends BorderPane {
         p.setDescricao(txtDescricao.getText());
         p.setCategoria(cbCategoria.getValue());
         p.setMarca(txtMarca.getText());
+        p.setImagemUrl(txtImagemUrl.getText() == null || txtImagemUrl.getText().isBlank()
+                ? null : txtImagemUrl.getText().trim());
         p.setUnidadeMedida(cbUnidade.getValue());
         
         p.setCodigoBarra(txtCodigo.getText());

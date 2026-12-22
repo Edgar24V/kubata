@@ -76,7 +76,14 @@ public class AdminMainView extends StackPane {
         if (titleBar == null) {
             titleBar = new CustomTitleBar(stage, "Kubata Administrator");
             titleBar.setUserName(currentUserName());
-            titleBar.setSearchPrompt("Pesquisar páginas, módulos e comandos...");
+            titleBar.setSearchPrompt("Pesquisar páginas e comandos... (Ctrl+K)");
+            titleBar.setOnSearchTextChanged(text -> {
+                if (text == null || text.isBlank()) {
+                    titleBar.hideSearchResults();
+                } else {
+                    performGlobalSearch(text);
+                }
+            });
             titleBar.setOnSearch(this::performGlobalSearch);
             titleBar.setOnUserInfo(this::showSessionInfo);
             titleBar.setOnLogout(this::confirmLogout);
@@ -145,6 +152,13 @@ public class AdminMainView extends StackPane {
 
         getStyleClass().add("kubata-admin-shell");
         getChildren().setAll(layout);
+        setOnKeyPressed(e -> {
+            if (e.isControlDown() && (e.getCode() == javafx.scene.input.KeyCode.K
+                    || e.getCode() == javafx.scene.input.KeyCode.F)) {
+                if (titleBar != null) titleBar.focusSearch();
+                e.consume();
+            }
+        });
         modalManager.setRoot(this);
         notificationService.setRoot(this);
 

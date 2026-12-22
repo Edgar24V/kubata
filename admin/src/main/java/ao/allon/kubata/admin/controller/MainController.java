@@ -139,7 +139,7 @@ public class MainController {
         Parent root = loginView.createView(stage);
 
         // Janela de login sem moldura nativa, com controles personalizados
-        // e suporte a maximizar/restaurar.
+        // (minimizar/fechar) e tamanho fixo — sem opção de maximizar.
         Dimension2D loginSize = KubataLoginView.recommendedSceneSize();
         Scene scene = new Scene(root, loginSize.getWidth(), loginSize.getHeight());
         scene.setFill(Color.TRANSPARENT);
