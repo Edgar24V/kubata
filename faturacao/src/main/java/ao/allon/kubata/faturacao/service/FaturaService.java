@@ -10,6 +10,9 @@ import ao.allon.kubata.faturacao.repository.FaturaRepository;
 import ao.allon.kubata.faturacao.repository.ItemFaturaRepository;
 import ao.allon.kubata.core.repository.PlanoContaRepository;
 import ao.allon.kubata.core.domain.PlanoConta;
+import ao.allon.kubata.core.events.DocumentoLinha;
+import ao.allon.kubata.core.events.FaturaEmitidaEvent;
+import ao.allon.kubata.core.events.NotaCreditoEmitidaEvent;
 import ao.allon.kubata.core.service.ContabilidadeService;
 import ao.allon.kubata.faturacao.domain.enums.DocumentCancelReason;
 import ao.allon.kubata.faturacao.domain.enums.DocumentStatus;
@@ -17,6 +20,7 @@ import ao.allon.kubata.faturacao.service.agt.AGTElectronicInvoiceService;
 import ao.allon.kubata.faturacao.service.agt.AGTInvoiceData;
 import ao.allon.kubata.faturacao.service.agt.AGTService;
 import ao.allon.kubata.faturacao.service.agt.JWSDigitalSignatureService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +53,7 @@ public class FaturaService {
     private final PlanoContaRepository planoContaRepository;
     private final SessionManager sessionManager;
     private final CondicaoPagamentoService condicaoPagamentoService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ao.allon.kubata.faturacao.repository.ReciboAlocacaoRepository reciboAlocacaoRepository;
@@ -66,7 +71,7 @@ public class FaturaService {
         }
     }
 
-    public FaturaService(FaturaRepository faturaRepository, ItemFaturaRepository itemFaturaRepository, ProdutoService produtoService, SerieService serieService, AGTService agtService, AGTElectronicInvoiceService agtElectronicInvoiceService, JWSDigitalSignatureService signatureService, ContabilidadeService contabilidadeService, PlanoContaRepository planoContaRepository, SessionManager sessionManager, CondicaoPagamentoService condicaoPagamentoService) {
+    public FaturaService(FaturaRepository faturaRepository, ItemFaturaRepository itemFaturaRepository, ProdutoService produtoService, SerieService serieService, AGTService agtService, AGTElectronicInvoiceService agtElectronicInvoiceService, JWSDigitalSignatureService signatureService, ContabilidadeService contabilidadeService, PlanoContaRepository planoContaRepository, SessionManager sessionManager, CondicaoPagamentoService condicaoPagamentoService, ApplicationEventPublisher eventPublisher) {
         this.faturaRepository = faturaRepository;
         this.itemFaturaRepository = itemFaturaRepository;
         this.produtoService = produtoService;
@@ -78,6 +83,7 @@ public class FaturaService {
         this.planoContaRepository = planoContaRepository;
         this.sessionManager = sessionManager;
         this.condicaoPagamentoService = condicaoPagamentoService;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -443,17 +449,11 @@ public class FaturaService {
             throw new IllegalStateException("Erro ao gerar assinatura: " + e.getMessage(), e);
         }
         
-        // 4. Movimentar Estoque baseado no Tipo de Documento
-        for (ItemFatura item : fatura.getItens()) {
-            if (item.getProduto() != null) {
-                 Long prodId = item.getProduto().getId();
-                 if (tipo == TipoDocumento.FATURA || tipo == TipoDocumento.FATURA_RECIBO || tipo == TipoDocumento.GUIA_REMESSA) {
-                     produtoService.registarSaida(prodId, item.getQuantidade(), "Emissão " + tipo.getDescricao() + " " + fatura.getNumero());
-                 } else if (tipo == TipoDocumento.NOTA_CREDITO) {
-                     produtoService.registarEntrada(prodId, item.getQuantidade(), "Emissão " + tipo.getDescricao() + " " + fatura.getNumero());
-                 }
-            }
-        }
+        // 4. Publicar evento de domínio de emissão. Os módulos interessados
+        //    (Stock, Tesouraria, Contabilidade, ...) reagem através de listeners
+        //    registados no barramento de eventos do Spring, dentro da mesma
+        //    transação: qualquer falha reverte a emissão integralmente.
+        publicarEventoEmissao(fatura, tipo);
         
         if (tipo == TipoDocumento.FATURA_RECIBO || tipo == TipoDocumento.VENDA_A_DINHEIRO || tipo == TipoDocumento.RECIBO) {
             fatura.setStatus(StatusFatura.PAGA);
@@ -487,6 +487,60 @@ public class FaturaService {
         } catch (Exception e) {
             System.err.println("Erro ao lançar na contabilidade: " + e.getMessage());
         }
+    }
+
+    /**
+     * Constrói e publica o evento de domínio correspondente ao documento emitido.
+     *
+     * <p>Nenhum módulo é chamado diretamente: este serviço apenas anuncia que um
+     * documento foi emitido. Os listeners registados no barramento de eventos do
+     * Spring tratam dos efeitos colaterais (stock, contas correntes, contabilidade),
+     * dentro da mesma transação de emissão.</p>
+     */
+    private void publicarEventoEmissao(Fatura fatura, TipoDocumento tipo) {
+        List<DocumentoLinha> linhas = new ArrayList<>();
+        for (ItemFatura item : fatura.getItens()) {
+            if (item.getProduto() == null) {
+                continue;
+            }
+            linhas.add(new DocumentoLinha(
+                    item.getProduto().getId(),
+                    item.getDescricao(),
+                    item.getQuantidade() != null ? item.getQuantidade() : 0,
+                    item.getPrecoUnitario(),
+                    item.getTaxaIva()
+            ));
+        }
+
+        Long clienteId = fatura.getCliente() != null ? fatura.getCliente().getId() : null;
+
+        if (tipo == TipoDocumento.NOTA_CREDITO) {
+            Long faturaOriginalId = fatura.getFaturaReferencia() != null
+                    ? fatura.getFaturaReferencia().getId()
+                    : null;
+            eventPublisher.publishEvent(new NotaCreditoEmitidaEvent(
+                    fatura.getId(),
+                    fatura.getNumero(),
+                    faturaOriginalId,
+                    clienteId,
+                    fatura.getTotal(),
+                    fatura.getTotalImposto(),
+                    fatura.getDataEmissao(),
+                    linhas
+            ));
+            return;
+        }
+
+        eventPublisher.publishEvent(new FaturaEmitidaEvent(
+                fatura.getId(),
+                fatura.getNumero(),
+                tipo.name(),
+                clienteId,
+                fatura.getTotal(),
+                fatura.getTotalImposto(),
+                fatura.getDataEmissao(),
+                linhas
+        ));
     }
 
     private void validarLimiteCredito(Fatura fatura) {

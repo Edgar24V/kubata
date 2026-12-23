@@ -8480,7 +8480,7 @@ Text {
 
 .kubata-users-form-identity-name {
     -fx-font-size: 15px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: -color-fg-default;
 }
 
@@ -8500,7 +8500,7 @@ Text {
 
 .kubata-users-form-card-title {
     -fx-font-size: 12px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: -color-fg-default;
 }
 
@@ -8578,7 +8578,7 @@ Text {
 
 .kubata-users-profile-code {
     -fx-font-size: 11px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: -kubata-green-dark;
 }
 
@@ -8662,7 +8662,7 @@ Text {
 
 .kubata-profiles-title {
     -fx-font-size: 20px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -8692,7 +8692,7 @@ Text {
 
 .kubata-profiles-kpi-value {
     -fx-font-size: 20px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #28342e;
 }
 
@@ -8744,7 +8744,7 @@ Text {
 
 .kubata-profiles-detail-title {
     -fx-font-size: 14px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -8785,7 +8785,7 @@ Text {
 
 .kubata-profiles-status-text {
     -fx-font-size: 10px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #536059;
 }
 
@@ -8814,7 +8814,7 @@ Text {
 
 .kubata-profile-wizard-step-title {
     -fx-font-size: 17px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #25322b;
     -fx-padding: 2px 4px 0 4px;
 }
@@ -8836,7 +8836,7 @@ Text {
 
 .kubata-profile-wizard-section-title {
     -fx-font-size: 12.5px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #2d3933;
 }
 
@@ -8882,7 +8882,7 @@ Text {
 
 .kubata-profile-permission-count {
     -fx-font-size: 10px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #217346;
     -fx-padding: 4px 8px;
     -fx-background-color: #e8f5e9;
@@ -8905,7 +8905,7 @@ Text {
     -fx-background-radius: 7px 7px 0 0;
     -fx-padding: 8px 10px;
     -fx-font-size: 10.5px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
 }
 
 .kubata-profile-wizard-page .titled-pane:expanded > .title {
@@ -8929,7 +8929,7 @@ Text {
 
 .kubata-profile-resource-name {
     -fx-font-size: 10.5px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #45534b;
 }
 
@@ -8957,7 +8957,7 @@ Text {
 
 .kubata-profile-review-value {
     -fx-font-size: 11.5px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #334038;
 }
 
@@ -8983,7 +8983,7 @@ Text {
 
 .kubata-profile-guide-title {
     -fx-font-size: 11px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #344139;
 }
 
@@ -9016,7 +9016,7 @@ Text {
 
 .kubata-licenses-title {
     -fx-font-size: 20px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -9027,7 +9027,7 @@ Text {
 
 .kubata-licenses-header-meta {
     -fx-font-size: 10px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #68746e;
     -fx-padding: 5px 8px;
     -fx-background-color: #f6f8f7;
@@ -9057,7 +9057,7 @@ Text {
 
 .kubata-licenses-kpi-value {
     -fx-font-size: 20px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #28342e;
 }
 
@@ -9109,7 +9109,7 @@ Text {
 
 .kubata-licenses-detail-title {
     -fx-font-size: 14px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -9150,7 +9150,7 @@ Text {
 
 .kubata-licenses-status-text {
     -fx-font-size: 10px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #536059;
 }
 
@@ -9202,12 +9202,12 @@ Text {
 .kubata-licenses-info-value {
     -fx-font-size: 11px;
     -fx-text-fill: #344139;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
 }
 
 .kubata-licenses-modal-title {
     -fx-font-size: 15px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -9240,7 +9240,7 @@ Text {
 
 .kubata-license-wizard-title {
     -fx-font-size: 17px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #25322b;
     -fx-padding: 2px 4px 0 4px;
 }
@@ -9262,7 +9262,7 @@ Text {
 
 .kubata-license-wizard-section-title {
     -fx-font-size: 12.5px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #2d3933;
 }
 
@@ -9298,7 +9298,7 @@ Text {
 
 .kubata-license-module-name {
     -fx-font-size: 14px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -9321,7 +9321,7 @@ Text {
 
 .kubata-license-review-value {
     -fx-font-size: 11px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #344139;
 }
 
@@ -9391,7 +9391,7 @@ Text {
 
 .kubata-series-title {
     -fx-font-size: 20px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -9421,7 +9421,7 @@ Text {
 
 .kubata-series-kpi-value {
     -fx-font-size: 20px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #28342e;
 }
 
@@ -9473,7 +9473,7 @@ Text {
 
 .kubata-series-detail-title {
     -fx-font-size: 14px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #26323b;
 }
 
@@ -9518,7 +9518,7 @@ Text {
 
 .kubata-series-status-text {
     -fx-font-size: 10px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #536059;
 }
 
@@ -9575,7 +9575,7 @@ Text {
 
 .kubata-series-info-value {
     -fx-font-size: 11px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #344139;
 }
 
@@ -9740,7 +9740,7 @@ Text {
 
 .kubata-fiscal-agt-title {
     -fx-font-size: 22px;
-    -fx-font-weight: 850;
+    -fx-font-weight: 800;
     -fx-text-fill: #0f172a;
 }
 
@@ -9795,7 +9795,7 @@ Text {
 
 .kubata-fiscal-agt-mini-value {
     -fx-font-size: 12px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #0f172a;
 }
 
@@ -9854,7 +9854,7 @@ Text {
 
 .kubata-fiscal-agt-section-title {
     -fx-font-size: 14px;
-    -fx-font-weight: 850;
+    -fx-font-weight: 800;
     -fx-text-fill: #0f172a;
 }
 
@@ -9875,7 +9875,7 @@ Text {
 
 .kubata-fiscal-agt-field-label {
     -fx-font-size: 12px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #334155;
 }
 
@@ -9905,7 +9905,7 @@ Text {
 
 .kubata-fiscal-agt-card-title {
     -fx-font-size: 12px;
-    -fx-font-weight: 850;
+    -fx-font-weight: 800;
     -fx-text-fill: #0f172a;
 }
 
@@ -10140,7 +10140,7 @@ Text {
 
 .kubata-extensibility-field-label {
     -fx-font-size: 10.5px;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
     -fx-text-fill: #35423b;
 }
 
@@ -10152,7 +10152,7 @@ Text {
 
 .kubata-extensibility-status-text {
     -fx-font-size: 10px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #536059;
 }
 
@@ -10259,7 +10259,7 @@ Text {
 
 .kubata-audit-action-warning {
     -fx-text-fill: #966b18;
-    -fx-font-weight: 750;
+    -fx-font-weight: 700;
 }
 
 .kubata-audit-result-success {
@@ -10343,7 +10343,7 @@ Text {
 
 .kubata-audit-detail-value {
     -fx-font-size: 12px;
-    -fx-font-weight: 650;
+    -fx-font-weight: 600;
     -fx-text-fill: #27312b;
 }
 

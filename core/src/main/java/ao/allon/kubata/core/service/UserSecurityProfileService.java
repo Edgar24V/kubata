@@ -150,7 +150,7 @@ public class UserSecurityProfileService {
         return saved;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AuthenticationException.class)
     public void validateLoginPolicy(
             User user,
             String sourceIp,
@@ -184,7 +184,7 @@ public class UserSecurityProfileService {
         }
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AuthenticationException.class)
     public void enforceConcurrentSessionLimit(User user, LocalDateTime now) {
         UserSecurityProfile profile = getEffectiveProfile(user);
         int timeoutMinutes = profile.getSessionTimeoutMinutes();
