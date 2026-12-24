@@ -975,7 +975,7 @@ public class MainView extends StackPane {
     }
 
     private boolean licenciado(String modulo) {
-        return controllerRef == null || controllerRef.isModuloLicenciado(modulo);
+        return controllerRef != null && controllerRef.isModuloLicenciado(modulo);
     }
 
     private boolean allow(SessionManager s, String modulo, String opcao) {
