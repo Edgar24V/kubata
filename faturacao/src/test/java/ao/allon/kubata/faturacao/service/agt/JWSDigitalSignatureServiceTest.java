@@ -1,0 +1,24 @@
+package ao.allon.kubata.faturacao.service.agt;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class JWSDigitalSignatureServiceTest {
+
+    @Test
+    void bloqueiaAssinaturaDeDesenvolvimentoEmProducaoSemCertificado() {
+        JWSDigitalSignatureService service = new JWSDigitalSignatureService();
+        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "signatureType", "RSA_SHA256");
+        ReflectionTestUtils.setField(service, "certificatePath", "");
+        ReflectionTestUtils.setField(service, "certificatePassword", "");
+
+        assertThrows(RuntimeException.class, () -> service.signDocument(
+                "FT 2026/1", "2026-12-24", new BigDecimal("100.00"), "5000000001", "hash-documento"));
+    }
+}
