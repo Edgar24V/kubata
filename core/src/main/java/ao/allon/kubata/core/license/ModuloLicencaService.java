@@ -82,9 +82,8 @@ public class ModuloLicencaService {
     }
 
     /**
-     * Avalia a flag de licença do módulo para a edição ativa. Na ausência de
-     * registo de licença, o módulo é considerado ativo. Se a licença ativa estiver
-     * expirada, o módulo é considerado não licenciado.
+     * Avalia a flag explícita de licença do módulo. Sem licença ativa, com licença
+     * expirada ou sem uma flag de módulo, o acesso é negado.
      */
     private boolean licenciadoNaEdicaoAtiva(String codigoModulo) {
         var licencaOpt = licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc();
