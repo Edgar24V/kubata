@@ -6,12 +6,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.env.Environment;
 
 import java.math.BigDecimal;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class PdvTpaServiceTest {
@@ -43,6 +44,17 @@ class PdvTpaServiceTest {
         PdvTpaService.Transacao t = service.solicitarPagamentoCartao(new BigDecimal("250.00"));
         assertEquals("MULTICAIXA", t.bandeira());
         assertTrue(t.aprovada());
+    }
+
+    @Test
+    void producaoRejeitaTpaSimuladoOuNaoConfigurado() {
+        Environment environment = mock(Environment.class);
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"prod"});
+        PdvTpaService servicoProducao = new PdvTpaService(auditLogService, environment);
+
+        assertThrows(IllegalStateException.class,
+                () -> servicoProducao.solicitarPagamento(new BigDecimal("10.00"), "MULTICAIXA"));
+        verify(auditLogService, never()).log(anyString(), anyString());
     }
 
     @Test

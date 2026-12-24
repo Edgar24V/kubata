@@ -77,6 +77,7 @@ public class SaftAoExportService {
         }
 
         Empresa empresa = empresaService.getDadosEmpresa();
+        validarDadosEmitente(empresa);
         
         // Fetch data
         List<Fatura> allFaturas = faturaRepository.findByDataEmissaoBetween(startDate, endDate);
@@ -145,6 +146,26 @@ public class SaftAoExportService {
         return tipo == TipoDocumento.GUIA_REMESSA || tipo == TipoDocumento.GUIA_TRANSPORTE;
     }
 
+    private void validarDadosEmitente(Empresa empresa) {
+        if (empresa == null) {
+            throw new IllegalStateException("Não existem dados da empresa emitente configurados.");
+        }
+        if (empresa.getNif() == null || empresa.getNif().isBlank()) {
+            throw new IllegalStateException("O NIF do emitente é obrigatório para exportar SAF-T (AO).");
+        }
+        if (empresa.getNome() == null || empresa.getNome().isBlank()) {
+            throw new IllegalStateException("A denominação do emitente é obrigatória para exportar SAF-T (AO).");
+        }
+        String numeroValidacao = empresa.getNumeroCertificadoAGT();
+        if (numeroValidacao == null || numeroValidacao.isBlank()
+                || numeroValidacao.trim().matches("0{4,}(/.*)?")) {
+            throw new IllegalStateException(
+                    "O número oficial de validação do software atribuído pela AGT não está configurado. "
+                            + "O SAF-T não será exportado com um identificador fictício."
+            );
+        }
+    }
+
     private void writeHeader(PrintWriter out, Empresa empresa, LocalDate startDate, LocalDate endDate) {
         out.println("  <Header>");
         out.println("    <AuditFileVersion>1.01_01</AuditFileVersion>");
@@ -168,11 +189,7 @@ public class SaftAoExportService {
         out.println("    <TaxEntity>Global</TaxEntity>");
         out.println("    <ProductCompanyTaxID>" + escape(empresa.getNif()) + "</ProductCompanyTaxID>");
         
-        String softVal = empresa.getNumeroCertificadoAGT();
-        if (softVal == null || softVal.isBlank() || softVal.contains("0000")) {
-            softVal = "0000/AGT/2024"; // Fallback para desenvolvimento
-        }
-        
+        String softVal = empresa.getNumeroCertificadoAGT().trim();
         out.println("    <SoftwareValidationNumber>" + escape(softVal) + "</SoftwareValidationNumber>");
         out.println("    <ProductID>Kubata/Faturacao</ProductID>");
         out.println("    <ProductVersion>1.0.0</ProductVersion>");

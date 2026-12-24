@@ -653,7 +653,7 @@ public class LicenciamentoView extends VBox {
             );
         } else {
             editionValue.setText(resumo.edicao() + " (por omissão)");
-            editionDetail.setText("Nenhuma licença registada; aplica-se a edição por omissão.   ·   "
+            editionDetail.setText("Nenhuma licença assinada ativa; os módulos protegidos permanecem bloqueados.   ·   "
                     + textoLimites + "   ·   Máquina: " + safe(resumo.fingerprintLocal(), "—")
                     + avisoRelogio);
         }
@@ -672,7 +672,7 @@ public class LicenciamentoView extends VBox {
 
         Optional<LicencaEdicao> atual = licencaEdicaoService.licencaAtiva();
         String edicaoInicial = atual.map(LicencaEdicao::getEdicao)
-                .orElse(LicencaEdicaoService.EDICAO_POR_OMISSAO);
+                .orElse(LicencaEdicaoService.EDICAO_STARTER);
         String fingerprintLocal = licencaEdicaoService.fingerprintLocal();
 
         VBox content = new VBox(14);

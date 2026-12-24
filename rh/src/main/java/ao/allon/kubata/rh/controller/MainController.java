@@ -220,7 +220,7 @@ public class MainController extends StackPane {
                 return;
             }
         }
-        if (moduloLicencaService != null && !moduloLicencaService.isAtivo("RH")) {
+        if (moduloLicencaService == null || !moduloLicencaService.isAtivo("RH")) {
             new Alert(Alert.AlertType.WARNING,
                     "Esta instalação não está licenciada para o módulo de Recursos Humanos (RH).\n"
                             + "Solicite ao fornecedor do Kubata a activação da edição Professional ou uma licença com o módulo RH.")

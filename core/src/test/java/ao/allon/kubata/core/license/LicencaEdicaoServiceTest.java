@@ -6,6 +6,8 @@ import ao.allon.kubata.core.repository.LicencaEdicaoRepository;
 import ao.allon.kubata.core.repository.ModuloAtivoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -38,11 +40,79 @@ class LicencaEdicaoServiceTest {
         service = new LicencaEdicaoService(licencaEdicaoRepository, moduloAtivoRepository, SEGREDO);
     }
 
+    private MockEnvironment ambienteProd() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        return environment;
+    }
+
     @Test
     void edicaoAtivaDevolveOmissoQuandoSemLicenca() {
         when(licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()).thenReturn(Optional.empty());
 
-        assertEquals(LicencaEdicaoService.EDICAO_PROFESSIONAL, service.edicaoAtiva());
+        assertEquals("NAO_LICENCIADA", service.edicaoAtiva());
+    }
+
+    @Test
+    void resumoEstadoSemLicencaNaoAssumeProfessional() {
+        when(licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()).thenReturn(Optional.empty());
+
+        LicencaEdicaoService.ResumoEstado resumo = service.resumoEstado(LocalDate.now());
+
+        assertEquals("NAO_LICENCIADA", resumo.edicao());
+        assertEquals(LicencaChaveV2.EstadoLicenca.SEM_LICENCA, resumo.estado());
+        assertFalse(resumo.configurada());
+    }
+
+    @Test
+    void modulosDaEdicaoSemLicencaDevolveListaVazia() {
+        assertTrue(service.modulosDaEdicao(LicencaEdicaoService.EDICAO_POR_OMISSAO).isEmpty());
+        verifyNoInteractions(moduloAtivoRepository);
+    }
+
+    @Test
+    void producaoBloqueiaAtivacaoManualDeEdicao() {
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
+
+        assertThrows(IllegalStateException.class,
+                () -> service.definirEdicao("POS", "Cliente", null, LocalDate.now().plusYears(1)));
+        verifyNoInteractions(licencaEdicaoRepository);
+    }
+
+    @Test
+    void producaoRejeitaChaveLegadaKb1() {
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
+        String chaveKb1 = LicencaChave.gerar("POS", "Cliente", LocalDate.now().plusDays(30), SEGREDO);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.ativarComChave(chaveKb1, LocalDate.now()));
+        verifyNoInteractions(licencaEdicaoRepository);
+    }
+
+    @Test
+    void producaoNaoPermiteAtivarModuloForaDaLicencaKb2() {
+        KeyPair par = LicencaChaveV2.gerarParDeChaves();
+        String pub = LicencaChaveV2.codificarChavePublica(par.getPublic());
+        LicencaEdicaoService serviceV2 = new LicencaEdicaoService(
+                licencaEdicaoRepository, moduloAtivoRepository, SEGREDO, pub);
+        ReflectionTestUtils.setField(serviceV2, "environment", ambienteProd());
+
+        String chave = LicencaChaveV2.gerar(
+                new LicencaChaveV2.LicencaPayload(null, "POS", "Loja", null,
+                        LicencaChaveV2.TIPO_SUBSCRICAO, LocalDate.now(), LocalDate.now().plusYears(1),
+                        List.of("VENDAS", "POS", "STOCK"), 1, 5, null),
+                par.getPrivate());
+        LicencaEdicao ativa = new LicencaEdicao();
+        ativa.setEdicao("POS");
+        ativa.setChaveLicenca(chave);
+        ativa.setTitular("Loja");
+        ativa.setValidade(LocalDate.now().plusYears(1));
+        ativa.setAtiva(true);
+        when(licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()).thenReturn(Optional.of(ativa));
+
+        assertThrows(IllegalStateException.class,
+                () -> serviceV2.definirModuloAtivo("POS", "FINANCEIRO", true));
+        verifyNoInteractions(moduloAtivoRepository);
     }
 
     @Test

@@ -2,14 +2,13 @@ name: Java CI with Maven
 
 on:
   push:
-    branches: [ "main", "develop", "feature/*" ]
+    branches: [ "main", "develop", "feature/*", "feat/*", "fix/*" ]
   pull_request:
     branches: [ "main", "develop" ]
 
 jobs:
   build:
     runs-on: windows-latest
-
     steps:
     - uses: actions/checkout@v4
 
@@ -20,7 +19,13 @@ jobs:
         distribution: 'temurin'
         cache: maven
 
+    - name: Prepare isolated SQLite database directory
+      shell: pwsh
+      run: New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\target\ci-data" | Out-Null
+
     - name: Build with Maven
+      env:
+        KUBATA_DB_PATH: ${{ github.workspace }}\target\ci-data\kubata-ci.db
       run: mvn -B package --file pom.xml
 
     - name: Upload Artifact

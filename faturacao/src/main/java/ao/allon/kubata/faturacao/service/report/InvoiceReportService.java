@@ -239,18 +239,17 @@ public class InvoiceReportService {
         parameters.put("hashControl", (invoiceData.hash() != null && invoiceData.hash().length() >= 4) ? invoiceData.hash().substring(0, 4) : "XXXX");
 
         String softVal = empresa.getNumeroCertificadoAGT();
-        if (softVal == null || softVal.isBlank() || softVal.contains("0000")) {
-            softVal = "0000"; // Placeholder para desenvolvimento
+        if (softVal == null || softVal.isBlank() || softVal.trim().matches("0{4,}(/.*)?")) {
+            softVal = "";
+        } else {
+            softVal = softVal.trim();
         }
         parameters.put("softwareValidationNumber", softVal);
-        
-        String validationText;
-        if (invoiceData.hash() != null && !invoiceData.hash().isEmpty()) {
-            validationText = "Processado por programa validado n.º " + softVal + "/AGT";
-        } else {
-            validationText = "Emitido por programa validado n.º " + softVal + "/AGT";
-        }
         parameters.put("programaValidadoNo", softVal);
+        String validationText = softVal.isBlank() ? ""
+                : (invoiceData.hash() != null && !invoiceData.hash().isEmpty()
+                    ? "Processado por programa validado n.º " + softVal + "/AGT"
+                    : "Emitido por programa validado n.º " + softVal + "/AGT");
         parameters.put("validationText", validationText);
 
         if (f != null && Boolean.TRUE.equals(f.getModoFormacao())) {

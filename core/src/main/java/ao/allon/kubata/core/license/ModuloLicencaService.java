@@ -4,11 +4,15 @@ import ao.allon.kubata.core.domain.ModuloSistema;
 import ao.allon.kubata.core.repository.LicencaEdicaoRepository;
 import ao.allon.kubata.core.repository.ModuloAtivoRepository;
 import ao.allon.kubata.core.repository.ModuloSistemaRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * Ponto único de verificação de licenciamento modular.
@@ -22,12 +26,10 @@ import java.util.Optional;
  * <p>São aplicadas duas regras, por ordem:</p>
  * <ol>
  *   <li>Estado administrativo do módulo ({@code adm_modulo_sistema}): um módulo
- *       com estado {@code INACTIVO} ou {@code ERRO} está desativado. Um módulo
- *       sem registo é considerado ativo (instalação por omissão).</li>
+ *       com estado {@code INACTIVO} ou {@code ERRO} está desativado.</li>
  *   <li>Licença por edição do produto ({@code adm_licenca} + {@code adm_modulos_ativos}):
  *       a edição ativa (Starter / POS / Professional) determina se o módulo está
- *       licenciado. Se não existir flag de licença para o módulo, é considerado
- *       ativo (retrocompatível).</li>
+ *       licenciado. Sem licença ativa ou sem flag explícita, o acesso é negado.</li>
  * </ol>
  */
 @Service
@@ -36,6 +38,12 @@ public class ModuloLicencaService {
     private final ModuloSistemaRepository moduloSistemaRepository;
     private final LicencaEdicaoRepository licencaEdicaoRepository;
     private final ModuloAtivoRepository moduloAtivoRepository;
+
+    @Autowired(required = false)
+    private LicencaEdicaoService licencaEdicaoService;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     public ModuloLicencaService(ModuloSistemaRepository moduloSistemaRepository,
                                 LicencaEdicaoRepository licencaEdicaoRepository,
@@ -52,7 +60,7 @@ public class ModuloLicencaService {
     @Transactional(readOnly = true)
     public boolean isAtivo(String codigoModulo) {
         if (codigoModulo == null || codigoModulo.isBlank()) {
-            return true;
+            return false;
         }
         boolean estadoAdministrativoOk = moduloSistemaRepository.findByCodigoIgnoreCase(codigoModulo)
                 .map(modulo -> modulo.getEstado() != ModuloSistema.EstadoModulo.INACTIVO
@@ -84,21 +92,42 @@ public class ModuloLicencaService {
     }
 
     /**
-     * Avalia a flag de licença do módulo para a edição ativa. Na ausência de
-     * registo de licença, o módulo é considerado ativo. Se a licença ativa estiver
-     * expirada, o módulo é considerado não licenciado.
+     * Avalia a flag explícita de licença do módulo. Sem licença ativa, com licença
+     * expirada ou sem uma flag de módulo, o acesso é negado.
      */
     private boolean licenciadoNaEdicaoAtiva(String codigoModulo) {
-        return licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()
-                .map(licenca -> {
-                    if (licenca.getValidade() != null && licenca.getValidade().isBefore(LocalDate.now())) {
-                        return false;
-                    }
-                    return moduloAtivoRepository
-                            .findByEdicaoAndCodigoModuloIgnoreCase(licenca.getEdicao(), codigoModulo)
-                            .map(moduloAtivo -> Boolean.TRUE.equals(moduloAtivo.getAtivo()))
-                            .orElse(true);
-                })
-                .orElse(true);
+        var licencaOpt = licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc();
+        if (licencaOpt.isEmpty()) {
+            return false;
+        }
+        var licenca = licencaOpt.get();
+        if (licenca.getValidade() != null && licenca.getValidade().isBefore(LocalDate.now())) {
+            return false;
+        }
+
+        if (isProduction()) {
+            String chave = licenca.getChaveLicenca();
+            if (chave == null || !chave.trim().startsWith(LicencaChaveV2.PREFIXO + ".")
+                    || licencaEdicaoService == null) {
+                return false;
+            }
+            LicencaChaveV2.ResultadoValidacao validacao =
+                    licencaEdicaoService.validarChaveDetalhada(chave, LocalDate.now());
+            if (!validacao.valida() || validacao.payload() == null
+                    || !licenca.getEdicao().equalsIgnoreCase(validacao.payload().edicao())
+                    || !validacao.payload().modulos().contains(codigoModulo.trim().toUpperCase(Locale.ROOT))) {
+                return false;
+            }
+        }
+
+        return moduloAtivoRepository
+                .findByEdicaoAndCodigoModuloIgnoreCase(licenca.getEdicao(), codigoModulo)
+                .map(moduloAtivo -> Boolean.TRUE.equals(moduloAtivo.getAtivo()))
+                .orElse(false);
+    }
+
+    private boolean isProduction() {
+        return environment != null
+                && Arrays.stream(environment.getActiveProfiles()).anyMatch("prod"::equalsIgnoreCase);
     }
 }

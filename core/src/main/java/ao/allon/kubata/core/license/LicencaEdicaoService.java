@@ -6,6 +6,7 @@ import ao.allon.kubata.core.repository.LicencaEdicaoRepository;
 import ao.allon.kubata.core.repository.ModuloAtivoRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,12 +35,15 @@ public class LicencaEdicaoService {
     public static final String EDICAO_STARTER = "STARTER";
     public static final String EDICAO_POS = "POS";
     public static final String EDICAO_PROFESSIONAL = "PROFESSIONAL";
-    public static final String EDICAO_POR_OMISSAO = EDICAO_PROFESSIONAL;
+    public static final String EDICAO_POR_OMISSAO = "NAO_LICENCIADA";
 
     private final LicencaEdicaoRepository licencaEdicaoRepository;
     private final ModuloAtivoRepository moduloAtivoRepository;
     private final String segredo;
     private final PublicKey chavePublica;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     /** Resumo do estado atual do licenciamento da instalação para UI/diagnóstico. */
     public record ResumoEstado(
@@ -78,7 +82,7 @@ public class LicencaEdicaoService {
         return licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc();
     }
 
-    /** Edição ativa da instalação; por omissão {@link #EDICAO_POR_OMISSAO} (Professional). */
+    /** Edição ativa da instalação; sem licença válida devolve {@link #EDICAO_POR_OMISSAO}. */
     @Transactional(readOnly = true)
     public String edicaoAtiva() {
         return licencaAtiva().map(LicencaEdicao::getEdicao).orElse(EDICAO_POR_OMISSAO);
@@ -137,6 +141,9 @@ public class LicencaEdicaoService {
         LicencaChaveV2.EstadoLicenca estado;
         if (l.getValidade() != null && l.getValidade().isBefore(referencia)) {
             estado = LicencaChaveV2.EstadoLicenca.EXPIRADA;
+        } else if (isProduction()
+                && (chave == null || !chave.trim().startsWith(LicencaChaveV2.PREFIXO + "."))) {
+            estado = LicencaChaveV2.EstadoLicenca.INVALIDA;
         } else if (dias != null && dias <= 30) {
             estado = LicencaChaveV2.EstadoLicenca.A_EXPIRAR;
         } else {
@@ -160,6 +167,15 @@ public class LicencaEdicaoService {
      */
     @Transactional
     public LicencaEdicao definirEdicao(String edicao, String titular, String chave, LocalDate validade) {
+        if (isProduction()) {
+            throw new IllegalStateException(
+                    "A edição não pode ser ativada manualmente em produção. Utilize uma licença KB2 assinada pelo fornecedor."
+            );
+        }
+        return persistirEdicao(edicao, titular, chave, validade);
+    }
+
+    private LicencaEdicao persistirEdicao(String edicao, String titular, String chave, LocalDate validade) {
         desativarLicencasAtivas();
         LicencaEdicao nova = new LicencaEdicao();
         nova.setEdicao(normalizarEdicao(edicao));
@@ -170,6 +186,11 @@ public class LicencaEdicaoService {
         return licencaEdicaoRepository.save(nova);
     }
 
+    private boolean isProduction() {
+        return environment != null
+                && java.util.Arrays.stream(environment.getActiveProfiles()).anyMatch("prod"::equalsIgnoreCase);
+    }
+
     /**
      * Valida a chave de licença assinada ({@code KB2} Ed25519 ou {@code KB1} HMAC)
      * e aplica a edição, titular, validade e (quando presentes) módulos nela contidos.
@@ -178,12 +199,21 @@ public class LicencaEdicaoService {
      */
     @Transactional
     public LicencaEdicao ativarComChave(String chave, LocalDate hoje) {
+        if (isProduction() && (chave == null || !chave.trim().startsWith(LicencaChaveV2.PREFIXO + "."))) {
+            throw new IllegalArgumentException("Em produção só são aceites licenças KB2 assinadas com Ed25519.");
+        }
         LicencaChaveV2.ResultadoValidacao res = validarChaveDetalhada(chave, hoje);
         if (!res.valida() || res.payload() == null) {
             throw new IllegalArgumentException(res.motivo());
         }
         LicencaChaveV2.LicencaPayload payload = res.payload();
-        LicencaEdicao salva = definirEdicao(payload.edicao(), payload.titular(), chave.trim(), payload.validade());
+        if (isProduction() && (payload.modulos() == null || payload.modulos().isEmpty())) {
+            throw new IllegalArgumentException(
+                    "A licença KB2 de produção deve declarar explicitamente os módulos autorizados."
+            );
+        }
+        LicencaEdicao salva = persistirEdicao(
+                payload.edicao(), payload.titular(), chave.trim(), payload.validade());
 
         if (!payload.modulos().isEmpty()) {
             List<ModuloAtivo> existentes = moduloAtivoRepository.findByEdicaoOrderByCodigoModuloAsc(salva.getEdicao());
@@ -219,6 +249,10 @@ public class LicencaEdicaoService {
 
     @Transactional(readOnly = true)
     public List<ModuloAtivo> modulosDaEdicao(String edicao) {
+        if (edicao == null || edicao.isBlank()
+                || EDICAO_POR_OMISSAO.equalsIgnoreCase(edicao.trim())) {
+            return List.of();
+        }
         return moduloAtivoRepository.findByEdicaoOrderByCodigoModuloAsc(normalizarEdicao(edicao));
     }
 
@@ -227,11 +261,29 @@ public class LicencaEdicaoService {
     public void definirModuloAtivo(String edicao, String codigoModulo, boolean ativo) {
         String edicaoNormalizada = normalizarEdicao(edicao);
         String codigo = codigoModulo == null ? "" : codigoModulo.trim().toUpperCase(Locale.ROOT);
+        if (isProduction() && ativo) {
+            exigirModuloIncluidoNaLicencaAssinada(edicaoNormalizada, codigo);
+        }
         ModuloAtivo flag = moduloAtivoRepository
                 .findByEdicaoAndCodigoModuloIgnoreCase(edicaoNormalizada, codigo)
                 .orElseGet(() -> new ModuloAtivo(edicaoNormalizada, codigo, ativo));
         flag.setAtivo(ativo);
         moduloAtivoRepository.save(flag);
+    }
+
+    private void exigirModuloIncluidoNaLicencaAssinada(String edicao, String codigoModulo) {
+        LicencaEdicao licenca = licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()
+                .orElseThrow(() -> new IllegalStateException("Não existe licença ativa para autorizar módulos."));
+        String chave = licenca.getChaveLicenca();
+        if (!edicao.equalsIgnoreCase(licenca.getEdicao())
+                || chave == null || !chave.trim().startsWith(LicencaChaveV2.PREFIXO + ".")) {
+            throw new IllegalStateException("Apenas módulos declarados numa licença KB2 da edição ativa podem ser ativados.");
+        }
+        LicencaChaveV2.ResultadoValidacao resultado = validarChaveDetalhada(chave, LocalDate.now());
+        if (!resultado.valida() || resultado.payload() == null
+                || !resultado.payload().modulos().contains(codigoModulo)) {
+            throw new IllegalStateException("O módulo " + codigoModulo + " não está incluído na licença KB2 ativa.");
+        }
     }
 
     private void desativarLicencasAtivas() {
@@ -245,6 +297,12 @@ public class LicencaEdicaoService {
 
     private String normalizarEdicao(String edicao) {
         String valor = edicao == null ? "" : edicao.trim().toUpperCase(Locale.ROOT);
-        return valor.isBlank() ? EDICAO_POR_OMISSAO : valor;
+        if (valor.isBlank()) {
+            throw new IllegalArgumentException("A edição da licença é obrigatória.");
+        }
+        if (!List.of(EDICAO_STARTER, EDICAO_POS, EDICAO_PROFESSIONAL).contains(valor)) {
+            throw new IllegalArgumentException("Edição Kubata desconhecida: " + valor);
+        }
+        return valor;
     }
 }
