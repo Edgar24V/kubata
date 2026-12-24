@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS rh_registo_ponto (
     dispositivo VARCHAR(100),
     observacoes VARCHAR(500),
     aprovado_por BIGINT,
-    data_aprovacao TIMESTAMP,
+    data_aprovacao DATE,
     data_criacao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     data_actualizacao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     criado_por VARCHAR(100),
