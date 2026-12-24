@@ -8,8 +8,8 @@ BEGIN
             'Esquema de Contabilidade não encontrado no schema %. Execute primeiro as migrações PostgreSQL do Kubata Faturação.',
             current_schema();
     END IF;
-END
-$$;
+END;
+$;
 
 ALTER TABLE rh_departamentos RENAME COLUMN data_criacao TO created_at;
 ALTER TABLE rh_departamentos RENAME COLUMN data_actualizacao TO updated_at;
