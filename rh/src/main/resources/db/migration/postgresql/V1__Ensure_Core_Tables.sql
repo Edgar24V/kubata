@@ -9,5 +9,5 @@ BEGIN
             'Tabela users não encontrada no schema %. Execute primeiro as migrações PostgreSQL do Kubata Faturação.',
             current_schema();
     END IF;
-END
-$$;
+END;
+$;
