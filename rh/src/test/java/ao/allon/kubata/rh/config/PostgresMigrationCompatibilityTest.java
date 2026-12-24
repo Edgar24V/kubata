@@ -34,6 +34,13 @@ class PostgresMigrationCompatibilityTest {
     }
 
     @Test
+    void attendanceApprovalDateRemainsADate() throws IOException {
+        String sql = readResource("/db/migration/postgresql/V2__Create_RH_Tables.sql");
+        assertTrue(sql.contains("data_aprovacao DATE"));
+        assertFalse(sql.contains("data_aprovacao TIMESTAMP"));
+    }
+
+    @Test
     void productionProfileRequiresExplicitDatabaseCredentials() throws IOException {
         String properties = readResource("/application-prod.properties");
 
