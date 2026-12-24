@@ -72,7 +72,7 @@ class LicencaEdicaoServiceTest {
 
     @Test
     void producaoBloqueiaAtivacaoManualDeEdicao() {
-        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
 
         assertThrows(IllegalStateException.class,
                 () -> service.definirEdicao("POS", "Cliente", null, LocalDate.now().plusYears(1)));
@@ -81,7 +81,7 @@ class LicencaEdicaoServiceTest {
 
     @Test
     void producaoRejeitaChaveLegadaKb1() {
-        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
         String chaveKb1 = LicencaChave.gerar("POS", "Cliente", LocalDate.now().plusDays(30), SEGREDO);
 
         assertThrows(IllegalArgumentException.class,
@@ -95,7 +95,7 @@ class LicencaEdicaoServiceTest {
         String pub = LicencaChaveV2.codificarChavePublica(par.getPublic());
         LicencaEdicaoService serviceV2 = new LicencaEdicaoService(
                 licencaEdicaoRepository, moduloAtivoRepository, SEGREDO, pub);
-        ReflectionTestUtils.setField(serviceV2, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(serviceV2, "environment", ambienteProd());
 
         String chave = LicencaChaveV2.gerar(
                 new LicencaChaveV2.LicencaPayload(null, "POS", "Loja", null,
