@@ -22,12 +22,10 @@ import java.util.Optional;
  * <p>São aplicadas duas regras, por ordem:</p>
  * <ol>
  *   <li>Estado administrativo do módulo ({@code adm_modulo_sistema}): um módulo
- *       com estado {@code INACTIVO} ou {@code ERRO} está desativado. Um módulo
- *       sem registo é considerado ativo (instalação por omissão).</li>
+ *       com estado {@code INACTIVO} ou {@code ERRO} está desativado.</li>
  *   <li>Licença por edição do produto ({@code adm_licenca} + {@code adm_modulos_ativos}):
  *       a edição ativa (Starter / POS / Professional) determina se o módulo está
- *       licenciado. Se não existir flag de licença para o módulo, é considerado
- *       ativo (retrocompatível).</li>
+ *       licenciado. Sem licença ativa ou sem flag explícita, o acesso é negado.</li>
  * </ol>
  */
 @Service
@@ -52,7 +50,7 @@ public class ModuloLicencaService {
     @Transactional(readOnly = true)
     public boolean isAtivo(String codigoModulo) {
         if (codigoModulo == null || codigoModulo.isBlank()) {
-            return true;
+            return false;
         }
         boolean estadoAdministrativoOk = moduloSistemaRepository.findByCodigoIgnoreCase(codigoModulo)
                 .map(modulo -> modulo.getEstado() != ModuloSistema.EstadoModulo.INACTIVO
@@ -89,16 +87,17 @@ public class ModuloLicencaService {
      * expirada, o módulo é considerado não licenciado.
      */
     private boolean licenciadoNaEdicaoAtiva(String codigoModulo) {
-        return licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()
-                .map(licenca -> {
-                    if (licenca.getValidade() != null && licenca.getValidade().isBefore(LocalDate.now())) {
-                        return false;
-                    }
-                    return moduloAtivoRepository
-                            .findByEdicaoAndCodigoModuloIgnoreCase(licenca.getEdicao(), codigoModulo)
-                            .map(moduloAtivo -> Boolean.TRUE.equals(moduloAtivo.getAtivo()))
-                            .orElse(true);
-                })
-                .orElse(true);
+        var licencaOpt = licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc();
+        if (licencaOpt.isEmpty()) {
+            return false;
+        }
+        var licenca = licencaOpt.get();
+        if (licenca.getValidade() != null && licenca.getValidade().isBefore(LocalDate.now())) {
+            return false;
+        }
+        return moduloAtivoRepository
+                .findByEdicaoAndCodigoModuloIgnoreCase(licenca.getEdicao(), codigoModulo)
+                .map(moduloAtivo -> Boolean.TRUE.equals(moduloAtivo.getAtivo()))
+                .orElse(false);
     }
 }
