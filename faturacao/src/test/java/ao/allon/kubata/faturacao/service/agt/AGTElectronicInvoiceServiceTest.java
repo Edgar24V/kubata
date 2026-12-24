@@ -17,6 +17,12 @@ import static org.mockito.Mockito.*;
 
 class AGTElectronicInvoiceServiceTest {
 
+    private MockEnvironment ambienteProd() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        return environment;
+    }
+
     @Test
     void producaoNaoDevolveAceitacaoSimuladaQuandoApiEstaDesativada() {
         AGTInvoiceMapperService mapper = mock(AGTInvoiceMapperService.class);
