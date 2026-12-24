@@ -42,7 +42,18 @@ class LicencaEdicaoServiceTest {
     void edicaoAtivaDevolveOmissoQuandoSemLicenca() {
         when(licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()).thenReturn(Optional.empty());
 
-        assertEquals(LicencaEdicaoService.EDICAO_PROFESSIONAL, service.edicaoAtiva());
+        assertEquals("NAO_LICENCIADA", service.edicaoAtiva());
+    }
+
+    @Test
+    void resumoEstadoSemLicencaNaoAssumeProfessional() {
+        when(licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()).thenReturn(Optional.empty());
+
+        LicencaEdicaoService.ResumoEstado resumo = service.resumoEstado(LocalDate.now());
+
+        assertEquals("NAO_LICENCIADA", resumo.edicao());
+        assertEquals(LicencaChaveV2.EstadoLicenca.SEM_LICENCA, resumo.estado());
+        assertFalse(resumo.configurada());
     }
 
     @Test
