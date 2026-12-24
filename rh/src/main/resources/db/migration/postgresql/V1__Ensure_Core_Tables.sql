@@ -2,7 +2,7 @@
 -- A Faturação é a proprietária das migrações PostgreSQL de users e da Contabilidade.
 -- O RH não recria estas tabelas, para evitar conflitos quando os módulos partilham a BD.
 
-DO $$
+DO $rh$
 BEGIN
     IF to_regclass('users') IS NULL THEN
         RAISE EXCEPTION
@@ -10,4 +10,4 @@ BEGIN
             current_schema();
     END IF;
 END;
-$;
+$rh$;
