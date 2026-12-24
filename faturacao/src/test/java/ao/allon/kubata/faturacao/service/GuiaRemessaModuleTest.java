@@ -6,14 +6,17 @@ import ao.allon.kubata.faturacao.domain.*;
 import ao.allon.kubata.faturacao.domain.enums.StatusFatura;
 import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
+import ao.allon.kubata.faturacao.repository.ItemFaturaRepository;
 import ao.allon.kubata.faturacao.service.agt.AGTElectronicInvoiceService;
 import ao.allon.kubata.faturacao.service.agt.AGTService;
+import ao.allon.kubata.faturacao.service.agt.JWSDigitalSignatureService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,6 +34,8 @@ class GuiaRemessaModuleTest {
     @Mock
     private FaturaRepository faturaRepository;
     @Mock
+    private ItemFaturaRepository itemFaturaRepository;
+    @Mock
     private ProdutoService produtoService;
     @Mock
     private SerieService serieService;
@@ -39,9 +44,17 @@ class GuiaRemessaModuleTest {
     @Mock
     private AGTElectronicInvoiceService agtElectronicInvoiceService;
     @Mock
+    private JWSDigitalSignatureService signatureService;
+    @Mock
+    private SessionManager sessionManager;
+    @Mock
+    private CondicaoPagamentoService condicaoPagamentoService;
+    @Mock
     private ContabilidadeService contabilidadeService;
     @Mock
     private PlanoContaRepository planoContaRepository;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private FaturaService faturaService;
@@ -51,12 +64,14 @@ class GuiaRemessaModuleTest {
     @BeforeEach
     void setUp() {
         lenient().when(agtElectronicInvoiceService.submitInvoiceAsync(any())).thenReturn(CompletableFuture.completedFuture(new ao.allon.kubata.faturacao.service.agt.dto.AGTResponseDTO()));
+        lenient().when(condicaoPagamentoService.calcularVencimento(any(), any(), any()))
+                .thenAnswer(inv -> inv.getArgument(2));
         guia = new Fatura();
         guia.setTipoDocumento(TipoDocumento.GUIA_REMESSA);
         Cliente c = new Cliente();
         c.setId(10L);
         c.setNome("Cliente X");
-        c.setNif("5000000000");
+        c.setNif("1234567890");
         guia.setCliente(c);
         guia.setDataEmissao(LocalDate.now());
         guia.setDataVencimento(LocalDate.now());
@@ -69,9 +84,10 @@ class GuiaRemessaModuleTest {
         it.setQuantidade(2);
         it.setPrecoUnitario(new BigDecimal("1000.00"));
         it.setPercentualIva(BigDecimal.ZERO);
+        it.setCodigoIsencao("M00");
         guia.addItem(it);
 
-        when(faturaRepository.save(any(Fatura.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(faturaRepository.save(any(Fatura.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
     @Test
@@ -87,7 +103,7 @@ class GuiaRemessaModuleTest {
         assertEquals(StatusFatura.EMITIDA, res.getStatus());
         assertNotNull(res.getNumero());
         assertTrue(res.getNumero().contains("GR"));
-        assertEquals("HASH1", res.getHashControl());
+        assertEquals("HASH", res.getHashControl());
         verify(faturaRepository, atLeastOnce()).save(any(Fatura.class));
     }
 

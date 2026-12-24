@@ -616,10 +616,16 @@ public class KubataLoginView {
     }
 
     private VBox createBrandingPane() {
-        FontIcon emblemIcon = new FontIcon(config.brandingIcon());
-        emblemIcon.getStyleClass().add("login-branding-emblem-icon");
-
-        StackPane emblem = new StackPane(emblemIcon);
+        javafx.scene.image.ImageView logoView =
+                ao.allon.kubata.core.ui.util.KubataBrand.createLogoView(56);
+        StackPane emblem;
+        if (logoView.getImage() != null) {
+            emblem = new StackPane(logoView);
+        } else {
+            FontIcon emblemIcon = new FontIcon(config.brandingIcon());
+            emblemIcon.getStyleClass().add("login-branding-emblem-icon");
+            emblem = new StackPane(emblemIcon);
+        }
         emblem.getStyleClass().add("login-branding-emblem");
 
         Label wordmark = new Label(copy.wordmark());

@@ -1709,11 +1709,7 @@ public class FaturasView extends BorderPane {
         return;
     }
 
-    // Modal para motivo de cancelamento
-    Dialog<ButtonType> dialog = new Dialog<>();
-    dialog.setTitle("Cancelar Fatura na AGT");
-    dialog.setHeaderText("Selecione o motivo de anulação");
-
+    // Modal para motivo de cancelamento via ModalManager
     VBox content = new VBox(10);
     content.setPadding(new Insets(10));
 
@@ -1721,13 +1717,11 @@ public class FaturasView extends BorderPane {
     ComboBox<ao.allon.kubata.faturacao.domain.enums.DocumentCancelReason> cmbMotivo = new ComboBox<>();
     cmbMotivo.getItems().addAll(ao.allon.kubata.faturacao.domain.enums.DocumentCancelReason.values());
     cmbMotivo.setPromptText("Selecione o motivo");
+    cmbMotivo.setMaxWidth(Double.MAX_VALUE);
 
     content.getChildren().addAll(lblMotivo, cmbMotivo);
-    dialog.getDialogPane().setContent(content);
-    dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
 
-    Optional<ButtonType> result = dialog.showAndWait();
-    if (result.isPresent() && result.get() == ButtonType.OK) {
+    Runnable executarCancelamento = () -> {
         if (cmbMotivo.getValue() == null) {
             AlertUtils.showWarningAlert("Aviso", "Selecione um motivo de anulação.");
             return;
@@ -1736,13 +1730,11 @@ public class FaturasView extends BorderPane {
         String loadingId = loadingService.showLoading("A cancelar fatura na AGT...");
 
         agtElectronicInvoiceService.cancelInvoice(f, cmbMotivo.getValue())
-            .thenAccept(response -> {
-                javafx.application.Platform.runLater(() -> {
-                    loadingService.hideLoading(loadingId);
-                    AlertUtils.showInfoAlert("Sucesso", "Fatura cancelada na AGT com sucesso!");
-                    refresh();
-                });
-            })
+            .thenAccept(response -> javafx.application.Platform.runLater(() -> {
+                loadingService.hideLoading(loadingId);
+                AlertUtils.showInfoAlert("Sucesso", "Fatura cancelada na AGT com sucesso!");
+                refresh();
+            }))
             .exceptionally(ex -> {
                 javafx.application.Platform.runLater(() -> {
                     loadingService.hideLoading(loadingId);
@@ -1750,6 +1742,20 @@ public class FaturasView extends BorderPane {
                 });
                 return null;
             });
+    };
+
+    ao.allon.kubata.faturacao.ui.modal.ModalManager mm = AlertUtils.getModalManager();
+    if (mm != null) {
+        mm.showModal(content, new ao.allon.kubata.faturacao.ui.modal.ModalManager.ModalConfig()
+                .title("Cancelar Fatura na AGT")
+                .subtitle("Selecione o motivo de anulação")
+                .tone(ao.allon.kubata.faturacao.ui.modal.ModalManager.ModalTone.DANGER)
+                .size(460, 240)
+                .withConfirmButtons("Cancelar Fatura", "Voltar")
+                .confirmStyle("button-danger")
+                .onConfirm(executarCancelamento));
+    } else {
+        AlertUtils.showWarningAlert("Aviso", "ModalManager não inicializado.");
     }
 }
 

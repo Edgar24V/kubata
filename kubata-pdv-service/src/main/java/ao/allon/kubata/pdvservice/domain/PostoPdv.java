@@ -65,6 +65,37 @@ public class PostoPdv extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String observacoes;
 
+    // ---- Periféricos: Terminal de pagamento (TPA) ----
+
+    @Column(name = "tpa_modo", length = 20)
+    private String tpaModo;
+
+    @Column(name = "tpa_porta", length = 50)
+    private String tpaPorta;
+
+    @Column(name = "tpa_baud")
+    private Integer tpaBaud;
+
+    @Column(name = "tpa_host", length = 100)
+    private String tpaHost;
+
+    @Column(name = "tpa_porta_tcp")
+    private Integer tpaPortaTcp;
+
+    @Column(name = "tpa_timeout_ms")
+    private Integer tpaTimeoutMs;
+
+    // ---- Periféricos: Balança ----
+
+    @Column(name = "balanca_modo", length = 20)
+    private String balancaModo;
+
+    @Column(name = "balanca_porta", length = 50)
+    private String balancaPorta;
+
+    @Column(name = "balanca_baud")
+    private Integer balancaBaud;
+
     public String getCodigo() { return codigo; }
     public void setCodigo(String codigo) { this.codigo = codigo; }
 
@@ -112,4 +143,31 @@ public class PostoPdv extends BaseEntity {
 
     public String getObservacoes() { return observacoes; }
     public void setObservacoes(String observacoes) { this.observacoes = observacoes; }
+
+    public String getTpaModo() { return tpaModo; }
+    public void setTpaModo(String tpaModo) { this.tpaModo = tpaModo; }
+
+    public String getTpaPorta() { return tpaPorta; }
+    public void setTpaPorta(String tpaPorta) { this.tpaPorta = tpaPorta; }
+
+    public Integer getTpaBaud() { return tpaBaud; }
+    public void setTpaBaud(Integer tpaBaud) { this.tpaBaud = tpaBaud; }
+
+    public String getTpaHost() { return tpaHost; }
+    public void setTpaHost(String tpaHost) { this.tpaHost = tpaHost; }
+
+    public Integer getTpaPortaTcp() { return tpaPortaTcp; }
+    public void setTpaPortaTcp(Integer tpaPortaTcp) { this.tpaPortaTcp = tpaPortaTcp; }
+
+    public Integer getTpaTimeoutMs() { return tpaTimeoutMs; }
+    public void setTpaTimeoutMs(Integer tpaTimeoutMs) { this.tpaTimeoutMs = tpaTimeoutMs; }
+
+    public String getBalancaModo() { return balancaModo; }
+    public void setBalancaModo(String balancaModo) { this.balancaModo = balancaModo; }
+
+    public String getBalancaPorta() { return balancaPorta; }
+    public void setBalancaPorta(String balancaPorta) { this.balancaPorta = balancaPorta; }
+
+    public Integer getBalancaBaud() { return balancaBaud; }
+    public void setBalancaBaud(Integer balancaBaud) { this.balancaBaud = balancaBaud; }
 }

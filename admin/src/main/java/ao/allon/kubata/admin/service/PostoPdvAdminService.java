@@ -10,9 +10,11 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Serviço administrativo de gestão da tabela {@code postos_pdv} via JDBC,
@@ -43,6 +45,15 @@ public class PostoPdvAdminService {
             String formasPagamento,
             String rupturaStockModo,
             String impressora,
+            String tpaModo,
+            String tpaPorta,
+            Integer tpaBaud,
+            String tpaHost,
+            Integer tpaPortaTcp,
+            Integer tpaTimeoutMs,
+            String balancaModo,
+            String balancaPorta,
+            Integer balancaBaud,
             BigDecimal descontoMaxPercentual,
             boolean permitirStockNegativo,
             String observacoes,
@@ -79,7 +90,10 @@ public class PostoPdvAdminService {
                        empresa_id, tipo_documento, armazem_id, serie_id,
                        cliente_padrao_id, moeda, caixa_tesouraria_nome,
                        formas_pagamento, ruptura_stock_modo,
-                       impressora, desconto_max_percentual, permitir_stock_negativo,
+                       impressora,
+                       tpa_modo, tpa_porta, tpa_baud, tpa_host, tpa_porta_tcp, tpa_timeout_ms,
+                       balanca_modo, balanca_porta, balanca_baud,
+                       desconto_max_percentual, permitir_stock_negativo,
                        observacoes, active
                 FROM postos_pdv
                 ORDER BY active DESC, nome ASC
@@ -112,6 +126,15 @@ public class PostoPdvAdminService {
                     formas == null || formas.isBlank() ? "DINHEIRO,CARTAO_POS,TRANSFERENCIA_BANCARIA" : formas,
                     ruptura == null || ruptura.isBlank() ? "BLOQUEAR" : ruptura,
                     rs.getString("impressora"),
+                    rs.getString("tpa_modo"),
+                    rs.getString("tpa_porta"),
+                    toInt(rs.getObject("tpa_baud")),
+                    rs.getString("tpa_host"),
+                    toInt(rs.getObject("tpa_porta_tcp")),
+                    toInt(rs.getObject("tpa_timeout_ms")),
+                    rs.getString("balanca_modo"),
+                    rs.getString("balanca_porta"),
+                    toInt(rs.getObject("balanca_baud")),
                     rs.getBigDecimal("desconto_max_percentual"),
                     toBool(rs.getObject("permitir_stock_negativo")),
                     rs.getString("observacoes"),
@@ -152,9 +175,12 @@ public class PostoPdvAdminService {
                         empresa_id, tipo_documento, armazem_id, serie_id,
                         cliente_padrao_id, moeda, caixa_tesouraria_nome,
                         formas_pagamento, ruptura_stock_modo,
-                        impressora, desconto_max_percentual,
+                        impressora,
+                        tpa_modo, tpa_porta, tpa_baud, tpa_host, tpa_porta_tcp, tpa_timeout_ms,
+                        balanca_modo, balanca_porta, balanca_baud,
+                        desconto_max_percentual,
                         permitir_stock_negativo, observacoes
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     now, now, dto.active(), codigo, nome,
                     blankToNull(dto.localizacao()),
@@ -164,6 +190,9 @@ public class PostoPdvAdminService {
                     blankToNull(dto.caixaTesourariaNome()),
                     formas, ruptura,
                     blankToNull(dto.impressora()),
+                    blankToNull(dto.tpaModo()), blankToNull(dto.tpaPorta()), dto.tpaBaud(),
+                    blankToNull(dto.tpaHost()), dto.tpaPortaTcp(), dto.tpaTimeoutMs(),
+                    blankToNull(dto.balancaModo()), blankToNull(dto.balancaPorta()), dto.balancaBaud(),
                     dto.descontoMaxPercentual(),
                     dto.permitirStockNegativo(),
                     blankToNull(dto.observacoes())
@@ -181,7 +210,10 @@ public class PostoPdvAdminService {
                         empresa_id = ?, tipo_documento = ?, armazem_id = ?, serie_id = ?,
                         cliente_padrao_id = ?, moeda = ?, caixa_tesouraria_nome = ?,
                         formas_pagamento = ?, ruptura_stock_modo = ?,
-                        impressora = ?, desconto_max_percentual = ?,
+                        impressora = ?,
+                        tpa_modo = ?, tpa_porta = ?, tpa_baud = ?, tpa_host = ?, tpa_porta_tcp = ?, tpa_timeout_ms = ?,
+                        balanca_modo = ?, balanca_porta = ?, balanca_baud = ?,
+                        desconto_max_percentual = ?,
                         permitir_stock_negativo = ?, observacoes = ?
                     WHERE id = ?
                     """,
@@ -193,6 +225,9 @@ public class PostoPdvAdminService {
                     blankToNull(dto.caixaTesourariaNome()),
                     formas, ruptura,
                     blankToNull(dto.impressora()),
+                    blankToNull(dto.tpaModo()), blankToNull(dto.tpaPorta()), dto.tpaBaud(),
+                    blankToNull(dto.tpaHost()), dto.tpaPortaTcp(), dto.tpaTimeoutMs(),
+                    blankToNull(dto.balancaModo()), blankToNull(dto.balancaPorta()), dto.balancaBaud(),
                     dto.descontoMaxPercentual(),
                     dto.permitirStockNegativo(),
                     blankToNull(dto.observacoes()),
@@ -221,7 +256,7 @@ public class PostoPdvAdminService {
         items.add(new DiagnosticoItem("2. Documento & Série",
                 "Série documental para vendas POS",
                 !series.isEmpty(),
-                series.isEmpty() ? "Nenhuma série encontrada. Configure em Fiscal → Séries." : series.size() + " série(s) disponível(is)."));
+                series.isEmpty() ? "Nenhuma série encontrada. Crie séries em Administrator → Séries Documentais." : series.size() + " série(s) disponível(is)."));
 
         List<LookupItem> clientes = listClientes();
         boolean temConsumidor = clientes.stream()
@@ -274,7 +309,7 @@ public class PostoPdvAdminService {
         List<LookupItem> items = new ArrayList<>();
         try {
             items.addAll(jdbc.query(
-                    "SELECT id, nome FROM adm_empresa ORDER BY nome",
+                    "SELECT id, nome FROM empresas ORDER BY nome",
                     (rs, i) -> new LookupItem(rs.getLong("id"), rs.getString("nome"))
             ));
         } catch (Exception ignored) {
@@ -309,32 +344,104 @@ public class PostoPdvAdminService {
         return items;
     }
 
+    /**
+     * Lista as séries geridas em Administrator → Séries Documentais
+     * ({@code adm_serie_documento}). Cada série é espelhada na tabela {@code series}
+     * (usada pelo runtime do PDV) e o item devolvido usa o id dessa linha, de modo
+     * a que a selecção no posto PDV corresponda à série efectivamente aplicada na venda.
+     */
     public List<LookupItem> listSeries() {
+        ensureSchema();
         List<LookupItem> items = new ArrayList<>();
         try {
-            items.addAll(jdbc.query(
-                    "SELECT id, CONCAT(tipo_documento, ' ', designacao, ' (', ano, ')') AS label FROM series ORDER BY ano DESC, designacao ASC",
-                    (rs, i) -> new LookupItem(rs.getLong("id"), rs.getString("label"))
-            ));
-            return items;
-        } catch (Exception ignored) {
-        }
-        try {
-            items.addAll(jdbc.query(
-                    "SELECT id, (tipo_documento || ' ' || designacao || ' (' || ano || ')') AS label FROM series ORDER BY ano DESC, designacao ASC",
-                    (rs, i) -> new LookupItem(rs.getLong("id"), rs.getString("label"))
-            ));
-            return items;
-        } catch (Exception ignored) {
-        }
-        try {
-            items.addAll(jdbc.query(
-                    "SELECT id, (tipo_documento || ' ' || codigo_serie) AS label FROM adm_serie_documento ORDER BY id DESC",
-                    (rs, i) -> new LookupItem(rs.getLong("id"), rs.getString("label"))
-            ));
-        } catch (Exception ignored) {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT id, tipo_documento, serie, descricao, exercicio FROM adm_serie_documento "
+                            + "ORDER BY exercicio DESC, tipo_documento ASC, serie ASC");
+            for (Map<String, Object> row : rows) {
+                Object idVal = row.get("id");
+                if (idVal == null) continue;
+                Long seriesId = ensureSeriesMirror(((Number) idVal).longValue());
+                if (seriesId == null) continue;
+                items.add(new LookupItem(seriesId, buildSeriesLabel(row)));
+            }
+        } catch (Exception ex) {
+            log.warn("Não foi possível listar séries de adm_serie_documento: {}", ex.getMessage());
         }
         return items;
+    }
+
+    private String buildSeriesLabel(Map<String, Object> row) {
+        String tipo = row.get("tipo_documento") == null ? "" : String.valueOf(row.get("tipo_documento")).trim();
+        String serie = row.get("serie") == null ? "" : String.valueOf(row.get("serie")).trim();
+        String descricao = row.get("descricao") == null ? "" : String.valueOf(row.get("descricao")).trim();
+        Object exercicio = row.get("exercicio");
+        StringBuilder sb = new StringBuilder();
+        if (!tipo.isEmpty()) sb.append(tipo).append(' ');
+        sb.append(serie);
+        if (!descricao.isEmpty()) sb.append(" — ").append(descricao);
+        if (exercicio != null) sb.append(" (").append(exercicio).append(')');
+        return sb.toString().trim();
+    }
+
+    /**
+     * Garante que a série escolhida em Administrator ({@code adm_serie_documento})
+     * passe a existir na tabela {@code series}, que é a efectivamente consumida pelo
+     * runtime do PDV ({@code postos_pdv.serie_id} → {@code Serie}). Devolve o id da
+     * linha em {@code series} a gravar no posto, ou {@code null} se não for possível.
+     */
+    private Long ensureSeriesMirror(Long admSerieId) {
+        if (admSerieId == null) return null;
+        try {
+            Map<String, Object> row = jdbc.queryForMap(
+                    "SELECT tipo_documento, serie, descricao, exercicio, ultimo_numero FROM adm_serie_documento WHERE id = ?",
+                    admSerieId);
+            String serie = row.get("serie") == null ? null : String.valueOf(row.get("serie"));
+            if (serie == null || serie.isBlank()) return null;
+            String descricao = row.get("descricao") == null ? null : String.valueOf(row.get("descricao"));
+            int ano = row.get("exercicio") == null ? Year.now().getValue() : ((Number) row.get("exercicio")).intValue();
+            long ultimoNumero = row.get("ultimo_numero") == null ? 0L : ((Number) row.get("ultimo_numero")).longValue();
+            String tipoDoc = mapSeriesTipoDocumento(String.valueOf(row.get("tipo_documento")));
+            String designacao = (descricao != null && !descricao.isBlank()) ? descricao.trim() : serie.trim();
+
+            Long existing = jdbc.query(
+                    "SELECT id FROM series WHERE tipo_documento = ? AND designacao = ? AND ano = ?",
+                    (rs, i) -> rs.getLong("id"), tipoDoc, designacao, ano).stream().findFirst().orElse(null);
+            if (existing != null) return existing;
+
+            jdbc.update(
+                    """
+                    INSERT INTO series (designacao, tipo_documento, ano, ultimo_numero, ativa, padrao, hash_anterior)
+                    VALUES (?, ?, ?, ?, 1, 0, '')
+                    """,
+                    designacao, tipoDoc, ano, ultimoNumero);
+            return jdbc.query(
+                    "SELECT id FROM series WHERE tipo_documento = ? AND designacao = ? AND ano = ?",
+                    (rs, i) -> rs.getLong("id"), tipoDoc, designacao, ano).stream().findFirst().orElse(null);
+        } catch (Exception ex) {
+            log.warn("Não foi possível espelhar a série {} na tabela series: {}", admSerieId, ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Converte o tipo de documento do Administrator (TipoDocumentoSAFT: FT, FR, VD, ...)
+     * para o nome do enum usado pela tabela {@code series} (faturacao.TipoDocumento).
+     */
+    private String mapSeriesTipoDocumento(String admTipo) {
+        if (admTipo == null) return "OUTROS";
+        return switch (admTipo.trim().toUpperCase(Locale.ROOT)) {
+            case "FT" -> "FATURA";
+            case "FR" -> "FATURA_RECIBO";
+            case "VD" -> "VENDA_A_DINHEIRO";
+            case "NC" -> "NOTA_CREDITO";
+            case "ND" -> "NOTA_DEBITO";
+            case "GT" -> "GUIA_TRANSPORTE";
+            case "GR" -> "GUIA_REMESSA";
+            case "RG" -> "RECIBO";
+            case "ORC" -> "ORCAMENTO";
+            case "DC" -> "DOC_CONFERENCIA";
+            default -> "OUTROS";
+        };
     }
 
     private void ensureSchema() {
@@ -362,6 +469,15 @@ public class PostoPdvAdminService {
                             formas_pagamento VARCHAR(255) DEFAULT 'DINHEIRO,CARTAO_POS,TRANSFERENCIA_BANCARIA',
                             ruptura_stock_modo VARCHAR(20) DEFAULT 'BLOQUEAR',
                             impressora VARCHAR(255),
+                            tpa_modo VARCHAR(20),
+                            tpa_porta VARCHAR(50),
+                            tpa_baud INT,
+                            tpa_host VARCHAR(100),
+                            tpa_porta_tcp INT,
+                            tpa_timeout_ms INT,
+                            balanca_modo VARCHAR(20),
+                            balanca_porta VARCHAR(50),
+                            balanca_baud INT,
                             desconto_max_percentual DECIMAL(5, 2),
                             permitir_stock_negativo TINYINT(1) NOT NULL DEFAULT 0,
                             observacoes TEXT,
@@ -387,6 +503,15 @@ public class PostoPdvAdminService {
                             formas_pagamento VARCHAR(255) DEFAULT 'DINHEIRO,CARTAO_POS,TRANSFERENCIA_BANCARIA',
                             ruptura_stock_modo VARCHAR(20) DEFAULT 'BLOQUEAR',
                             impressora VARCHAR(255),
+                            tpa_modo VARCHAR(20),
+                            tpa_porta VARCHAR(50),
+                            tpa_baud INTEGER,
+                            tpa_host VARCHAR(100),
+                            tpa_porta_tcp INTEGER,
+                            tpa_timeout_ms INTEGER,
+                            balanca_modo VARCHAR(20),
+                            balanca_porta VARCHAR(50),
+                            balanca_baud INTEGER,
                             desconto_max_percentual NUMERIC(5, 2),
                             permitir_stock_negativo BOOLEAN NOT NULL DEFAULT FALSE,
                             observacoes TEXT,
@@ -412,6 +537,15 @@ public class PostoPdvAdminService {
                             formas_pagamento VARCHAR(255) DEFAULT 'DINHEIRO,CARTAO_POS,TRANSFERENCIA_BANCARIA',
                             ruptura_stock_modo VARCHAR(20) DEFAULT 'BLOQUEAR',
                             impressora VARCHAR(255),
+                            tpa_modo VARCHAR(20),
+                            tpa_porta VARCHAR(50),
+                            tpa_baud INT,
+                            tpa_host VARCHAR(100),
+                            tpa_porta_tcp INT,
+                            tpa_timeout_ms INT,
+                            balanca_modo VARCHAR(20),
+                            balanca_porta VARCHAR(50),
+                            balanca_baud INT,
                             desconto_max_percentual DECIMAL(5, 2),
                             permitir_stock_negativo BOOLEAN NOT NULL DEFAULT 0,
                             observacoes TEXT,
@@ -429,6 +563,16 @@ public class PostoPdvAdminService {
                 addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN caixa_tesouraria_nome VARCHAR(150)");
                 addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN formas_pagamento VARCHAR(255) DEFAULT 'DINHEIRO,CARTAO_POS,TRANSFERENCIA_BANCARIA'");
                 addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN ruptura_stock_modo VARCHAR(20) DEFAULT 'BLOQUEAR'");
+                // Periféricos (TPA / balança)
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN tpa_modo VARCHAR(20)");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN tpa_porta VARCHAR(50)");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN tpa_baud INTEGER");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN tpa_host VARCHAR(100)");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN tpa_porta_tcp INTEGER");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN tpa_timeout_ms INTEGER");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN balanca_modo VARCHAR(20)");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN balanca_porta VARCHAR(50)");
+                addColumnSafe("ALTER TABLE postos_pdv ADD COLUMN balanca_baud INTEGER");
                 schemaChecked = true;
             } catch (Exception ex) {
                 log.warn("Não foi possível verificar schema postos_pdv: {}", ex.getMessage());
@@ -465,6 +609,11 @@ public class PostoPdvAdminService {
 
     private Long toLong(Object val) {
         if (val instanceof Number n) return n.longValue();
+        return null;
+    }
+
+    private Integer toInt(Object val) {
+        if (val instanceof Number n) return n.intValue();
         return null;
     }
 

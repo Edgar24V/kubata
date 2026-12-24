@@ -26,6 +26,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import java.util.Optional;
+import ao.allon.kubata.faturacao.ui.modal.ModalManager;
 import ao.allon.kubata.faturacao.ui.modal.ModalService;
 import ao.allon.kubata.faturacao.ui.util.AlertUtils;
 import ao.allon.kubata.faturacao.ui.util.GlobalExceptionHandler;
@@ -63,6 +64,16 @@ public class MainController {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ao.allon.kubata.core.service.SessionTicketService sessionTicketService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ao.allon.kubata.core.license.AntiRollbackRelogio antiRollbackRelogio;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ao.allon.kubata.core.license.ModuloLicencaService moduloLicencaService;
+
+    public boolean isModuloLicenciado(String codigoModulo) {
+        return moduloLicencaService == null || moduloLicencaService.isAtivo(codigoModulo);
+    }
+
 
     private final ClienteService clienteService;
     private final FaturaService faturaService;
@@ -95,6 +106,9 @@ public class MainController {
     private final ao.allon.kubata.core.service.ContabilidadeService contabilidadeService;
     private final ApplicationContext applicationContext;
     private final ModalService modalService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ModalManager modalManager;
     private final ao.allon.kubata.faturacao.service.RetencaoFonteService retencaoFonteService;
     private final ao.allon.kubata.faturacao.pdv.service.CustomerDisplayService customerDisplayService;
     private final ao.allon.kubata.core.service.AuditService auditService;
@@ -207,8 +221,12 @@ public class MainController {
     }
 
     public Parent createView() {
-        mainView = new MainView(this, sessionManager, empresaService);
+        mainView = new MainView(this, sessionManager, empresaService, stage);
         modalService.initialize(mainView.getRootPane());
+        if (modalManager != null) {
+            modalManager.setRoot(mainView.getRootPane());
+            AlertUtils.initialize(modalManager);
+        }
         AlertUtils.initialize(modalService);
         showDashboard();
         return mainView;
@@ -356,6 +374,42 @@ public class MainController {
             return armazensView;
         });
         if (notificationSink != null) notificationSink.accept("Armazéns aberto");
+    }
+
+    public void showEstoque() {
+        if (!(sessionManager.hasAccess("ESTOQUE", "Ver") || isAdminUser())) {
+            showAlert("Acesso Negado", "Não tem permissão para aceder à Gestão de Stock.");
+            return;
+        }
+        mainView.openOrFocusTab("estoque", "Gestão de Stock", () ->
+                new ao.allon.kubata.faturacao.view.EstoqueView(estoqueService, produtoService, sessionManager, modalService));
+        if (notificationSink != null) notificationSink.accept("Gestão de Stock aberta");
+    }
+
+    public void showEstoqueFifo() {
+        if (!(sessionManager.hasAccess("ESTOQUE", "Ver") || isAdminUser())) {
+            showAlert("Acesso Negado", "Não tem permissão para aceder aos Lotes / FIFO.");
+            return;
+        }
+        mainView.openOrFocusTab("estoque_fifo", "Lotes & FIFO", () ->
+                new ao.allon.kubata.faturacao.view.EstoqueFifoView(estoqueService, produtoService, sessionManager, modalService, fifoService));
+        if (notificationSink != null) notificationSink.accept("Lotes & FIFO aberto");
+    }
+
+    public void showCategorias() {
+        if (!(sessionManager.hasAccess("PRODUTOS", "Ver") || sessionManager.hasAccess("ESTOQUE", "Ver") || isAdminUser())) {
+            showAlert("Acesso Negado", "Não tem permissão para aceder às Categorias.");
+            return;
+        }
+        mainView.openOrFocusTab("categorias", "Categorias", () ->
+                new ao.allon.kubata.faturacao.view.CategoriasView(categoriaService, sessionManager, modalService));
+        if (notificationSink != null) notificationSink.accept("Categorias aberto");
+    }
+
+    private boolean isAdminUser() {
+        return sessionManager != null
+                && sessionManager.getUserObject() != null
+                && sessionManager.getUserObject().getRole() == ao.allon.kubata.core.domain.Role.ADMIN;
     }
     
     public void showNovaFatura() {
@@ -720,6 +774,7 @@ public class MainController {
         try {
             this.stage = event.getStage();
             ThemeManager.applyTheme();
+            ao.allon.kubata.core.ui.theme.ThemeManager.setupCustomTitleBar(stage);
             this.stage.setTitle(applicationTitle);
             GlobalExceptionHandler.definirAcçãoSessaoExpirada(this::performLogoutAndShowLogin);
             try {
@@ -783,6 +838,25 @@ public class MainController {
     }
 
     private void handleLoginSuccess(ao.allon.kubata.core.domain.User user) {
+        if (antiRollbackRelogio != null) {
+            ao.allon.kubata.core.license.AntiRollbackRelogio.Resultado relogio =
+                    antiRollbackRelogio.verificarERegistar(LocalDate.now());
+            if (relogio.relogioRecuado()) {
+                AlertUtils.showWarningAlert(
+                        "Relógio do sistema inválido",
+                        relogio.mensagem() + "\nVerifique a data e hora do sistema para continuar.");
+                switchToLogin();
+                return;
+            }
+        }
+        if (moduloLicencaService != null && !moduloLicencaService.isAtivo("VENDAS")) {
+            AlertUtils.showWarningAlert(
+                    "Módulo não licenciado",
+                    "Esta instalação não está licenciada para o módulo de Faturação / Vendas.\n"
+                            + "Contacte o fornecedor do Kubata para activar ou renovar a sua licença.");
+            switchToLogin();
+            return;
+        }
         sessionManager.login(user);
         try {
             if (user != null && user.getEmail() != null) {
@@ -805,8 +879,9 @@ public class MainController {
         installAccelerators(scene);
         ThemeManager.applySceneTheme(scene);
         stage.setScene(scene);
-        stage.setMinWidth(960);
-        stage.setMinHeight(600);
+        stage.setMinWidth(1024);
+        stage.setMinHeight(680);
+        stage.setResizable(true);
         stage.centerOnScreen();
         stage.setMaximized(true);
         stage.show();

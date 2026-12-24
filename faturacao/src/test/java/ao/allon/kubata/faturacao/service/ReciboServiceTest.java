@@ -1,16 +1,16 @@
 package ao.allon.kubata.faturacao.service;
 
-import ao.allon.kubata.core.repository.PlanoContaRepository;
-import ao.allon.kubata.core.service.ContabilidadeService;
 import ao.allon.kubata.faturacao.domain.Fatura;
 import ao.allon.kubata.faturacao.domain.Recibo;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
+import ao.allon.kubata.faturacao.repository.ReciboAlocacaoRepository;
 import ao.allon.kubata.faturacao.repository.ReciboRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,11 +27,11 @@ class ReciboServiceTest {
     @Mock
     private ReciboRepository reciboRepository;
     @Mock
+    private ReciboAlocacaoRepository reciboAlocacaoRepository;
+    @Mock
     private FaturaRepository faturaRepository;
     @Mock
-    private ContabilidadeService contabilidadeService;
-    @Mock
-    private PlanoContaRepository planoContaRepository;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private ReciboService reciboService;

@@ -292,7 +292,7 @@ public class ClienteFormView extends BorderPane {
     // ══════════════════════════════════════════════════════════════════════════
     private void preload() {
         if (original == null) {
-            cbTipo.setValue(TipoCliente.PARTICULAR); // Default
+            cbTipo.setValue(TipoCliente.CONSUMIDOR_FINAL); // Default
             return;
         }
         txtNome.setText(safe(original.getNome()));
@@ -334,7 +334,7 @@ public class ClienteFormView extends BorderPane {
         c.setPassaporte(emptyOrNull(txtPassaporte.getText()));
         c.setTelefone(emptyOrNull(txtTelefone.getText()));
         c.setEmail(emptyOrNull(txtEmail.getText()));
-        c.setTipo(cbTipo.getValue() != null ? cbTipo.getValue() : TipoCliente.PARTICULAR);
+        c.setTipo(cbTipo.getValue() != null ? cbTipo.getValue() : TipoCliente.CONSUMIDOR_FINAL);
         c.setDataNascimento(dpNascimento.getValue());
         c.setGenero(emptyOrNull(cbGenero.getValue()));
         c.setEstadoCivil(emptyOrNull(cbEstadoCivil.getValue()));

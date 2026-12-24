@@ -31,7 +31,8 @@ public class PdvSchemaCallback implements Callback {
             "V1__Create_Postos_Pdv.sql",
             "V2__Create_Pagamentos_Documento.sql",
             "V3__Create_Contabilidade_Tables.sql",
-            "V4__Extend_Postos_Pdv_Primavera.sql"
+            "V4__Extend_Postos_Pdv_Primavera.sql",
+            "V5__Add_Perifericos_To_Postos_Pdv.sql"
     };
 
     @Override

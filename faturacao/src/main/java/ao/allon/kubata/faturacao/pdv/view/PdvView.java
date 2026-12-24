@@ -6,6 +6,7 @@ import ao.allon.kubata.faturacao.domain.Produto;
 import ao.allon.kubata.faturacao.domain.enums.StatusFatura;
 import ao.allon.kubata.faturacao.pdv.controller.PdvController;
 import ao.allon.kubata.faturacao.ui.components.VirtualKeyboardPopup;
+import ao.allon.kubata.faturacao.ui.modal.ModalManager;
 import ao.allon.kubata.faturacao.ui.modal.ModalService;
 import ao.allon.kubata.faturacao.ui.util.AlertUtils;
 import ao.allon.kubata.faturacao.ui.util.IconUtils;
@@ -81,8 +82,7 @@ public class PdvView extends BorderPane {
     public PdvView(PdvController controller) {
         this.controller = controller;
         getStyleClass().add("pdv-view");
-        getStylesheets().add(Objects.requireNonNull(
-            getClass().getResource("/css/pdv-styles.css")).toExternalForm());
+        ao.allon.kubata.faturacao.ui.util.ThemeManager.applyTheme(this);
         setPadding(new Insets(0));
 
         controller.init();
@@ -714,8 +714,9 @@ public class PdvView extends BorderPane {
 
     
     private void showDiscountDialog(ItemFatura item) {
-        Dialog<java.math.BigDecimal> dlg = new Dialog<>();
-        dlg.setTitle("Desconto no Item");
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm == null) return;
+
         TextField tf = new TextField("0");
         tf.setPrefWidth(240);
         VBox box = new VBox(10, new Label("Percentual de desconto (%)"), tf);
@@ -731,44 +732,64 @@ public class PdvView extends BorderPane {
             return null;
         };
         tf.setTextFormatter(new TextFormatter<>(percFilter));
+        Runnable apply = () -> {
+            try {
+                BigDecimal v = new BigDecimal(tf.getText().replace(",", "."));
+                if (v.compareTo(max) > 0 || v.compareTo(BigDecimal.ZERO) < 0) {
+                    warn.setText("Máximo permitido: " + max + "%");
+                    warn.setVisible(true);
+                    return;
+                }
+                controller.atualizarDesconto(item, v);
+                mm.hideModal();
+            } catch (Exception ex) {
+                warn.setText("Valor inválido");
+                warn.setVisible(true);
+            }
+        };
         javafx.scene.control.Button btnPad = new javafx.scene.control.Button("Teclado");
         btnPad.getStyleClass().add(atlantafx.base.theme.Styles.BUTTON_OUTLINED);
-        btnPad.setOnAction(e -> VirtualKeyboardPopup.show(tf, VirtualKeyboardPopup.KeyboardType.NUMERIC, () -> {
-            dlg.setResult(new java.math.BigDecimal(tf.getText().replace(",", ".")));
-            dlg.close();
-        }));
+        btnPad.setOnAction(e -> VirtualKeyboardPopup.show(tf, VirtualKeyboardPopup.KeyboardType.NUMERIC, apply));
         tf.focusedProperty().addListener((o, ov, nv) -> {
-            if (nv) VirtualKeyboardPopup.show(tf, VirtualKeyboardPopup.KeyboardType.NUMERIC, () -> {
-                dlg.setResult(new java.math.BigDecimal(tf.getText().replace(",", ".")));
-                dlg.close();
-            });
+            if (nv) VirtualKeyboardPopup.show(tf, VirtualKeyboardPopup.KeyboardType.NUMERIC, apply);
         });
-        VBox root = new VBox(12, box, warn, btnPad);
-        root.setPadding(new Insets(10));
-        dlg.getDialogPane().setContent(root);
-        dlg.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
-        Node okBtn = dlg.getDialogPane().lookupButton(ButtonType.OK);
         tf.textProperty().addListener((obs, ov, nv) -> {
             try {
                 BigDecimal v = new BigDecimal(nv.replace(",", "."));
                 boolean invalid = v.compareTo(max) > 0 || v.compareTo(BigDecimal.ZERO) < 0;
                 warn.setText(invalid ? ("Máximo permitido: " + max + "%") : "");
                 warn.setVisible(invalid);
-                okBtn.setDisable(invalid);
             } catch (Exception ex) {
-                okBtn.setDisable(true);
                 warn.setText("Valor inválido");
                 warn.setVisible(true);
             }
         });
-        dlg.setResultConverter(bt -> bt == ButtonType.OK ? new java.math.BigDecimal(tf.getText().replace(",", ".")) : null);
-        dlg.showAndWait().ifPresent(p -> controller.atualizarDesconto(item, p));
+        VBox root = new VBox(12, box, warn, btnPad);
+        root.setPadding(new Insets(10));
+        mm.showModal(root, new ModalManager.ModalConfig()
+                .title("Desconto no Item")
+                .icon(Feather.PERCENT)
+                .size(380, 260)
+                .withConfirmButtons("Aplicar", "Cancelar")
+                .onConfirm(() -> {
+                    try {
+                        BigDecimal v = new BigDecimal(tf.getText().replace(",", "."));
+                        if (v.compareTo(max) <= 0 && v.compareTo(BigDecimal.ZERO) >= 0) {
+                            controller.atualizarDesconto(item, v);
+                        } else {
+                            AlertUtils.showWarning("Desconto inválido", "Máximo permitido: " + max + "%");
+                        }
+                    } catch (Exception ex) {
+                        AlertUtils.showWarning("Desconto inválido", "Informe um percentual válido.");
+                    }
+                }));
     }
 
     private void showPriceDialog(ItemFatura item) {
         if (item == null) return;
-        Dialog<BigDecimal> dlg = new Dialog<>();
-        dlg.setTitle("Preço do Item");
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm == null) return;
+
         BigDecimal current = item.getPrecoUnitario() != null ? item.getPrecoUnitario() : BigDecimal.ZERO;
         TextField tf = new TextField(current.stripTrailingZeros().toPlainString());
         tf.setPrefWidth(240);
@@ -784,8 +805,8 @@ public class PdvView extends BorderPane {
         btnPad.getStyleClass().add(atlantafx.base.theme.Styles.BUTTON_OUTLINED);
         Runnable ok = () -> {
             try {
-                dlg.setResult(new BigDecimal(tf.getText().replace(",", ".")));
-                dlg.close();
+                controller.atualizarPrecoUnitario(item, new BigDecimal(tf.getText().replace(",", ".")));
+                mm.hideModal();
             } catch (Exception ignored) {}
         };
         btnPad.setOnAction(e -> VirtualKeyboardPopup.show(tf, VirtualKeyboardPopup.KeyboardType.NUMERIC, ok));
@@ -795,27 +816,24 @@ public class PdvView extends BorderPane {
 
         VBox root = new VBox(12, box, btnPad);
         root.setPadding(new Insets(10));
-        dlg.getDialogPane().setContent(root);
-        dlg.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
-        dlg.setResultConverter(bt -> {
-            if (bt == ButtonType.OK) {
-                try {
-                    return new BigDecimal(tf.getText().replace(",", "."));
-                } catch (Exception ex) {
-                    return null;
-                }
-            }
-            return null;
-        });
-        dlg.showAndWait().ifPresent(v -> controller.atualizarPrecoUnitario(item, v));
+        mm.showModal(root, new ModalManager.ModalConfig()
+                .title("Preço do Item")
+                .icon(Feather.DOLLAR_SIGN)
+                .size(380, 240)
+                .withConfirmButtons("Aplicar", "Cancelar")
+                .onConfirm(() -> {
+                    try {
+                        controller.atualizarPrecoUnitario(item, new BigDecimal(tf.getText().replace(",", ".")));
+                    } catch (Exception ignored) {}
+                }));
     }
     
     private void showQuantityDialog(ItemFatura item) {
         if (item == null) return;
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm == null) return;
 
         if (isFracionavel(item)) {
-            Dialog<BigDecimal> dlg = new Dialog<>();
-            dlg.setTitle("Quantidade");
             BigDecimal current = item.getQuantidadeDecimal() != null
                 ? item.getQuantidadeDecimal()
                 : BigDecimal.valueOf(item.getQuantidade() != null ? item.getQuantidade() : 1);
@@ -838,8 +856,8 @@ public class PdvView extends BorderPane {
 
             Runnable ok = () -> {
                 try {
-                    dlg.setResult(new BigDecimal(tf.getText().replace(",", ".")));
-                    dlg.close();
+                    controller.atualizarQuantidadeDecimal(item, new BigDecimal(tf.getText().replace(",", ".")));
+                    mm.hideModal();
                 } catch (Exception ignored) {}
             };
             btnPad.setOnAction(e -> VirtualKeyboardPopup.show(tf, VirtualKeyboardPopup.KeyboardType.NUMERIC, ok));
@@ -849,26 +867,19 @@ public class PdvView extends BorderPane {
 
             VBox root = new VBox(12, box, btnPad);
             root.setPadding(new Insets(10));
-            dlg.getDialogPane().setContent(root);
-            dlg.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
-
-            dlg.setResultConverter(bt -> {
-                if (bt == ButtonType.OK) {
-                    try {
-                        return new BigDecimal(tf.getText().replace(",", "."));
-                    } catch (Exception ex) {
-                        return null;
-                    }
-                }
-                return null;
-            });
-
-        dlg.showAndWait().ifPresent(q -> controller.atualizarQuantidadeDecimal(item, q));
+            mm.showModal(root, new ModalManager.ModalConfig()
+                    .title("Quantidade")
+                    .icon(Feather.HASH)
+                    .size(380, 240)
+                    .withConfirmButtons("Aplicar", "Cancelar")
+                    .onConfirm(() -> {
+                        try {
+                            controller.atualizarQuantidadeDecimal(item, new BigDecimal(tf.getText().replace(",", ".")));
+                        } catch (Exception ignored) {}
+                    }));
             return;
         }
 
-        Dialog<Integer> dlg = new Dialog<>();
-        dlg.setTitle("Quantidade");
         TextField tf = new TextField(item.getQuantidade() != null ? item.getQuantidade().toString() : "1");
         tf.setPrefWidth(240);
         VBox box = new VBox(10, new Label("Quantidade"), tf);
@@ -876,8 +887,8 @@ public class PdvView extends BorderPane {
         btnPad.getStyleClass().add(atlantafx.base.theme.Styles.BUTTON_OUTLINED);
         Runnable ok = () -> {
             try {
-                dlg.setResult(Integer.parseInt(tf.getText().replace(",", ".")));
-                dlg.close();
+                controller.atualizarQuantidade(item, Integer.parseInt(tf.getText().replace(",", ".")));
+                mm.hideModal();
             } catch (NumberFormatException ignored) {}
         };
         btnPad.setOnAction(e -> VirtualKeyboardPopup.show(tf, VirtualKeyboardPopup.KeyboardType.NUMERIC, ok));
@@ -886,26 +897,23 @@ public class PdvView extends BorderPane {
         });
         VBox root = new VBox(12, box, btnPad);
         root.setPadding(new Insets(10));
-        dlg.getDialogPane().setContent(root);
-        dlg.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
-        dlg.setResultConverter(bt -> {
-            if (bt == ButtonType.OK) {
-                try {
-                    return Integer.parseInt(tf.getText().replace(",", "."));
-                } catch (NumberFormatException ex) {
-                    return null;
-                }
-            }
-            return null;
-        });
-        dlg.showAndWait().ifPresent(q -> controller.atualizarQuantidade(item, q));
+        mm.showModal(root, new ModalManager.ModalConfig()
+                .title("Quantidade")
+                .icon(Feather.HASH)
+                .size(380, 240)
+                .withConfirmButtons("Aplicar", "Cancelar")
+                .onConfirm(() -> {
+                    try {
+                        controller.atualizarQuantidade(item, Integer.parseInt(tf.getText().replace(",", ".")));
+                    } catch (NumberFormatException ignored) {}
+                }));
     }
 
     private void showQuantityDialogForProduct(Produto p, BigDecimal initialQty) {
         if (p == null) return;
-        Dialog<BigDecimal> dlg = new Dialog<>();
-        dlg.setTitle("Pesagem/Quantidade: " + p.getNome());
-        
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm == null) return;
+
         TextField tf = new TextField(initialQty.compareTo(BigDecimal.ONE) == 0 ? "" : initialQty.stripTrailingZeros().toPlainString());
         tf.setPromptText("0.000");
         tf.setPrefWidth(240);
@@ -935,32 +943,27 @@ public class PdvView extends BorderPane {
                 try {
                     BigDecimal val = new BigDecimal(tf.getText().replace(",", "."));
                     controller.adicionarProdutoAoCarrinho(p, val);
-                    dlg.setResult(val);
-                    dlg.close();
+                    mm.hideModal();
                 } catch (Exception ignore) {}
             } else if (ke.getCode() == KeyCode.ESCAPE) {
-                dlg.close();
+                mm.hideModal();
             }
         });
 
         VBox root = new VBox(12, box);
-        root.setPadding(new Insets(15));
-        dlg.getDialogPane().setContent(root);
-        dlg.getDialogPane().getButtonTypes().addAll(ButtonType.CANCEL, ButtonType.OK);
-        
-        dlg.setResultConverter(bt -> {
-            if (bt == ButtonType.OK) {
-                try {
-                    return new BigDecimal(tf.getText().replace(",", "."));
-                } catch (Exception ex) {
-                    return null;
-                }
-            }
-            return null;
-        });
-        
+        root.setPadding(new Insets(10));
+        mm.showModal(root, new ModalManager.ModalConfig()
+                .title("Pesagem/Quantidade: " + p.getNome())
+                .icon(Feather.HASH)
+                .size(400, isFracionavel(p) ? 260 : 230)
+                .withConfirmButtons("Adicionar", "Cancelar")
+                .onConfirm(() -> {
+                    try {
+                        BigDecimal val = new BigDecimal(tf.getText().replace(",", "."));
+                        controller.adicionarProdutoAoCarrinho(p, val);
+                    } catch (Exception ignored) {}
+                }));
         javafx.application.Platform.runLater(tf::requestFocus);
-        dlg.showAndWait().ifPresent(val -> controller.adicionarProdutoAoCarrinho(p, val));
     }
 
     private String unidadeShort(ao.allon.kubata.faturacao.enums.UnidadeMedida u) {

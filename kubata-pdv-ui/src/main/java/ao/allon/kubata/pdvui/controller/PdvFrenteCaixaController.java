@@ -12,6 +12,8 @@ import ao.allon.kubata.faturacao.service.SessionManager;
 import ao.allon.kubata.pdvservice.domain.PostoPdv;
 import ao.allon.kubata.pdvservice.dto.*;
 import ao.allon.kubata.pdvservice.perifericos.PdvBalancaParser;
+import ao.allon.kubata.pdvservice.perifericos.PdvBalancaSerialService;
+import ao.allon.kubata.pdvservice.perifericos.PdvPerifericosConfig;
 import ao.allon.kubata.pdvservice.service.PdvCheckoutService;
 import ao.allon.kubata.pdvservice.service.PdvReadinessService;
 import ao.allon.kubata.pdvservice.service.PdvTpaService;
@@ -50,6 +52,7 @@ public class PdvFrenteCaixaController {
     private final PdvImpressaoService impressaoService;
     private final PdvReadinessService readinessService;
     private final PdvTpaService tpaService;
+    private final PdvBalancaSerialService balancaSerialService;
 
     private final ObservableList<Produto> produtos = FXCollections.observableArrayList();
     private final FilteredList<Produto> produtosFiltrados;
@@ -83,7 +86,8 @@ public class PdvFrenteCaixaController {
                                     SessionManager sessionManager,
                                     PdvImpressaoService impressaoService,
                                     PdvReadinessService readinessService,
-                                    PdvTpaService tpaService) {
+                                    PdvTpaService tpaService,
+                                    PdvBalancaSerialService balancaSerialService) {
         this.produtoService = produtoService;
         this.postoPdvService = postoPdvService;
         this.caixaService = caixaService;
@@ -92,6 +96,7 @@ public class PdvFrenteCaixaController {
         this.impressaoService = impressaoService;
         this.readinessService = readinessService;
         this.tpaService = tpaService;
+        this.balancaSerialService = balancaSerialService;
         this.produtosFiltrados = new FilteredList<>(produtos, p -> true);
         this.produtosOrdenados = new SortedList<>(produtosFiltrados);
         this.produtosOrdenados.setComparator(Comparator.comparing(Produto::getNome, String.CASE_INSENSITIVE_ORDER));
@@ -408,6 +413,22 @@ public class PdvFrenteCaixaController {
         }
     }
 
+    /**
+     * Define directamente o peso (kg) de uma linha pesável do carrinho, substituindo
+     * a quantidade decimal. Pesos nulos ou não positivos removem a linha.
+     */
+    public void definirPeso(ItemFatura item, BigDecimal kg) {
+        if (item == null) return;
+        if (kg == null || kg.signum() <= 0) {
+            carrinho.remove(item);
+            marcarCarrinho();
+            return;
+        }
+        item.setQuantidadeDecimal(kg.setScale(3, RoundingMode.HALF_UP));
+        item.calculateTotals();
+        marcarCarrinho();
+    }
+
     public void removerItem(ItemFatura item) {
         if (item == null) return;
         carrinho.remove(item);
@@ -459,7 +480,37 @@ public class PdvFrenteCaixaController {
     }
 
     public PostoPdv getPostoSelecionado() { return postoSelecionado; }
-    public void setPostoSelecionado(PostoPdv posto) { this.postoSelecionado = posto; }
+
+    public void setPostoSelecionado(PostoPdv posto) {
+        this.postoSelecionado = posto;
+        // Balança série: abre/fecha conforme o modo configurado no posto.
+        PdvPerifericosConfig cfg = PdvPerifericosConfig.from(posto);
+        if (cfg.balancaSerial()) {
+            balancaSerialService.abrir(cfg);
+        } else {
+            balancaSerialService.fechar();
+        }
+    }
+
+    /** Indica se a balança série está ligada e a ler neste posto. */
+    public boolean balancaSerialLigada() {
+        return balancaSerialService.isLigada();
+    }
+
+    /** Leitura de peso actual da balança série (se disponível). */
+    public Optional<BigDecimal> lerPesoBalanca() {
+        return balancaSerialService.lerPesoAtual();
+    }
+
+    /** Regista um ouvinte para cada leitura de peso da balança série. */
+    public void onPesoBalanca(java.util.function.Consumer<BigDecimal> ouvinte) {
+        balancaSerialService.onPeso(ouvinte);
+    }
+
+    /** Configuração de periféricos do posto seleccionado. */
+    public PdvPerifericosConfig getPerifericosConfig() {
+        return PdvPerifericosConfig.from(postoSelecionado);
+    }
 
     public String getOperador() {
         try {
@@ -626,15 +677,16 @@ public class PdvFrenteCaixaController {
     // ---------- periféricos: TPA ----------
 
     public boolean tpaModoSimulado() {
-        return tpaService.modoSimulado();
+        return tpaService.modoSimulado(PdvPerifericosConfig.from(postoSelecionado));
     }
 
     /** Solicita o pagamento no terminal de cartão (TPA / PIN pad). */
     public Task<PdvTpaService.Transacao> solicitarPagamentoTpa(BigDecimal valor, String bandeira) {
+        PdvPerifericosConfig cfg = PdvPerifericosConfig.from(postoSelecionado);
         return new Task<>() {
             @Override
             protected PdvTpaService.Transacao call() {
-                return tpaService.solicitarPagamento(valor, bandeira);
+                return tpaService.solicitarPagamento(valor, bandeira, cfg);
             }
         };
     }

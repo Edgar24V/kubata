@@ -1,6 +1,8 @@
 package ao.allon.kubata.faturacao.migration;
 
+import javafx.application.Platform;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -12,6 +14,15 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 @ActiveProfiles("test")
 public class FlywayMigrationTest {
+
+    @BeforeAll
+    static void setupJavaFx() {
+        try {
+            Platform.startup(() -> {});
+        } catch (IllegalStateException ignored) {
+            // Toolkit já inicializado.
+        }
+    }
 
     @Autowired
     private Flyway flyway;
@@ -60,7 +71,9 @@ public class FlywayMigrationTest {
         String sqlProdutoInvalido = "INSERT INTO produtos (nome, codigo_barra, preco_unitario, categoria_id, active, created_at) " +
                                    "VALUES ('Tablet', '987654321', 300.00, 99999, 1, CURRENT_TIMESTAMP)";
         
-        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () -> {
+        // O driver SQLite não expõe um SQLState categorizável, pelo que o Spring pode
+        // envolver o erro de FK em UncategorizedSQLException (ambas são DataAccessException).
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> {
             jdbcTemplate.update(sqlProdutoInvalido);
         }, "Deve lançar exceção ao usar FK inexistente");
     }

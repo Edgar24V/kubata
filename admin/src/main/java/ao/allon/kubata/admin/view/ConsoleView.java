@@ -8,6 +8,10 @@ import ao.allon.kubata.admin.service.job.AdminJob;
 import ao.allon.kubata.admin.service.job.JobManager;
 import ao.allon.kubata.admin.ui.modal.ModalManager;
 import ao.allon.kubata.admin.ui.util.IconUtils;
+import ao.allon.kubata.core.license.LicencaChaveV2;
+import ao.allon.kubata.core.license.LicencaEdicaoService;
+import ao.allon.kubata.core.license.LicencaLimitesService;
+import ao.allon.kubata.core.ui.util.KubataBrand;
 import ao.allon.kubata.core.domain.SystemLog;
 import ao.allon.kubata.core.domain.User;
 import ao.allon.kubata.core.domain.UserSession;
@@ -63,7 +67,8 @@ import java.util.stream.Collectors;
 
 /**
  * Consola do Administrador - Inspirada no Primavera ERP V10.
- * Permite monitorização de sessões, desbloqueio de registos, visualização de logs e processos.
+ * Permite monitorização de sessões, desbloqueio de registos, visualização de
+ * logs e processos.
  */
 @Component
 public class ConsoleView extends VBox {
@@ -85,7 +90,16 @@ public class ConsoleView extends VBox {
     private final ModuleCommunicationService moduleCommunicationService;
     private final BackupRecordRepository backupRecordRepository;
 
-    /** Últimos eventos carregados na consola (tabela paginada, sem fazer findAll completo). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LicencaEdicaoService licencaEdicaoService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private LicencaLimitesService licencaLimitesService;
+
+    /**
+     * Últimos eventos carregados na consola (tabela paginada, sem fazer findAll
+     * completo).
+     */
     private static final int MAX_LOGS_CARREGADOS = 500;
 
     /** Blocos de bloqueio considerados "antigos" para alerta na Consola. */
@@ -100,6 +114,18 @@ public class ConsoleView extends VBox {
     private Tab tabLogs;
     private Tab tabModules;
     private Tab tabProcesses;
+    private Tab tabSystem;
+
+    // Métricas em tempo real (JVM / Sistema / Licença)
+    private Label lblMemoryUsage;
+    private ProgressBar pbMemoryHeap;
+    private Label lblLicenseStatus;
+    private Label lblThreadCount;
+    private Label lblSystemCpuText;
+    private Label lblSystemMemText;
+    private Label lblSystemLicenseDetail;
+    private Label lblSystemLimitsDetail;
+    private Label lblSystemClockDetail;
 
     // Barra de estado inferior
     private Label lblStatusSessions;
@@ -124,7 +150,7 @@ public class ConsoleView extends VBox {
 
     // Painel de alertas do Painel de Controlo
     private VBox alertsContainer;
-    
+
     // KPIs Dashboard
     private Label lblActiveSessionsCount;
     private Label lblLockedRecordsCount;
@@ -133,13 +159,13 @@ public class ConsoleView extends VBox {
     private Label lblUptime;
     private Label lblDBStatus;
     private Label maintenanceStatusLabel;
-    
+
     // Performance Chart Data
     private XYChart.Series<Number, Number> cpuSeries = new XYChart.Series<>();
     private XYChart.Series<Number, Number> memSeries = new XYChart.Series<>();
     private int chartTime = 0;
     private ScheduledExecutorService scheduler;
-    
+
     // Dados para as tabelas
     private final ObservableList<ActiveSession> activeSessions = FXCollections.observableArrayList();
     private final ObservableList<LockedRecord> lockedRecords = FXCollections.observableArrayList();
@@ -148,20 +174,20 @@ public class ConsoleView extends VBox {
     private final ObservableList<AdminJob> backgroundProcesses;
     private final ObservableList<ModuleStatus> moduleStatuses = FXCollections.observableArrayList();
 
-    public ConsoleView(SystemLogRepository systemLogRepository, 
-                       UserRepository userRepository,
-                       UserSessionRepository userSessionRepository,
-                       RecordLockRepository recordLockRepository,
-                       BackupRecordRepository backupRecordRepository,
-                       SessionManager sessionManager, 
-                       ModalManager modalManager,
-                       PersistenceService persistenceService,
-                       NotificationService notificationService,
-                       MaintenanceModeService maintenanceModeService,
-                       Environment environment,
-                       JobManager jobManager,
-                       ModuleRegistry moduleRegistry,
-                       ModuleCommunicationService moduleCommunicationService) {
+    public ConsoleView(SystemLogRepository systemLogRepository,
+            UserRepository userRepository,
+            UserSessionRepository userSessionRepository,
+            RecordLockRepository recordLockRepository,
+            BackupRecordRepository backupRecordRepository,
+            SessionManager sessionManager,
+            ModalManager modalManager,
+            PersistenceService persistenceService,
+            NotificationService notificationService,
+            MaintenanceModeService maintenanceModeService,
+            Environment environment,
+            JobManager jobManager,
+            ModuleRegistry moduleRegistry,
+            ModuleCommunicationService moduleCommunicationService) {
         this.systemLogRepository = systemLogRepository;
         this.userRepository = userRepository;
         this.userSessionRepository = userSessionRepository;
@@ -179,7 +205,7 @@ public class ConsoleView extends VBox {
         this.backgroundProcesses = jobManager.getJobs();
 
         buildUI();
-        
+
         // Carregamento assíncrono para evitar erros no construtor
         Platform.runLater(() -> {
             refreshAll();
@@ -198,8 +224,7 @@ public class ConsoleView extends VBox {
             return t;
         });
 
-        OperatingSystemMXBean osBean =
-                ManagementFactory.getOperatingSystemMXBean();
+        OperatingSystemMXBean osBean = ManagementFactory.getOperatingSystemMXBean();
 
         scheduler.scheduleAtFixedRate(() -> {
             double cpu = 0.0;
@@ -222,9 +247,8 @@ public class ConsoleView extends VBox {
             }
 
             Runtime runtime = Runtime.getRuntime();
-            double usedMemory =
-                    (runtime.totalMemory() - runtime.freeMemory())
-                            / (1024.0 * 1024.0);
+            double usedMemory = (runtime.totalMemory() - runtime.freeMemory())
+                    / (1024.0 * 1024.0);
 
             boolean dbOk = true;
             try {
@@ -259,8 +283,26 @@ public class ConsoleView extends VBox {
                     lblDBStatus.setStyle(
                             finalDbOk
                                     ? "-fx-text-fill: #27ae60; -fx-font-weight: bold;"
-                                    : "-fx-text-fill: #e74c3c; -fx-font-weight: bold;"
-                    );
+                                    : "-fx-text-fill: #e74c3c; -fx-font-weight: bold;");
+                }
+
+                double maxMb = Math.max(1.0, runtime.maxMemory() / (1024.0 * 1024.0));
+                double ratio = Math.min(1.0, finalMemory / maxMb);
+                if (lblMemoryUsage != null) {
+                    lblMemoryUsage.setText(String.format("%.0f / %.0f MB", finalMemory, maxMb));
+                }
+                if (pbMemoryHeap != null) {
+                    pbMemoryHeap.setProgress(ratio);
+                }
+                if (lblSystemCpuText != null) {
+                    lblSystemCpuText.setText(String.format("%.1f%%", finalCpu));
+                }
+                if (lblSystemMemText != null) {
+                    lblSystemMemText.setText(
+                            String.format("%.0f MB usados de %.0f MB (%.0f%%)", finalMemory, maxMb, ratio * 100.0));
+                }
+                if (lblThreadCount != null) {
+                    lblThreadCount.setText(String.valueOf(ManagementFactory.getThreadMXBean().getThreadCount()));
                 }
             });
         }, 0, 2, TimeUnit.SECONDS);
@@ -300,7 +342,7 @@ public class ConsoleView extends VBox {
 
         // Toolbar de Comandos da Consola
         HBox toolbar = buildToolbar();
-        
+
         tabPane.getStyleClass().addAll("office365-tabs", "console-tab-content");
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
 
@@ -322,7 +364,10 @@ public class ConsoleView extends VBox {
         tabProcesses = new Tab("Processos em Background", buildProcessesTab());
         tabProcesses.setGraphic(IconUtils.icon(Feather.CPU, 14));
 
-        tabPane.getTabs().addAll(tabDash, tabSessions, tabLocks, tabLogs, tabModules, tabProcesses);
+        tabSystem = new Tab("Diagnóstico & Sistema", buildSystemTab());
+        tabSystem.setGraphic(IconUtils.icon(Feather.SERVER, 14));
+
+        tabPane.getTabs().addAll(tabDash, tabSessions, tabLocks, tabLogs, tabModules, tabProcesses, tabSystem);
 
         HBox statusBar = buildStatusBar();
 
@@ -358,8 +403,7 @@ public class ConsoleView extends VBox {
                 lblStatusLogs,
                 lblStatusModules,
                 spacer,
-                lblLastRefresh
-        );
+                lblLastRefresh);
         return bar;
     }
 
@@ -390,30 +434,35 @@ public class ConsoleView extends VBox {
         FlowPane kpiPaneTop = new FlowPane(20, 20);
         kpiPaneTop.setAlignment(Pos.CENTER);
         kpiPaneTop.getChildren().addAll(
-            createKPI("Sessões Ativas", Feather.USERS, lblActiveSessionsCount = new Label("0"), "-fx-text-fill: -kubata-green;"),
-            createKPI("Bloqueios", Feather.LOCK, lblLockedRecordsCount = new Label("0"), "-fx-text-fill: #f39c12;"),
-            createKPI("Erros Hoje", Feather.ALERT_CIRCLE, lblErrorCount = new Label("0"), "-fx-text-fill: #e74c3c;"),
-            createKPI("Estado Motor", Feather.SHIELD, lblSystemHealth = new Label("ESTÁVEL"), "-fx-text-fill: #27ae60;")
-        );
+                createKPI("Sessões Ativas", Feather.USERS, lblActiveSessionsCount = new Label("0"),
+                        "-fx-text-fill: -kubata-green;"),
+                createKPI("Bloqueios", Feather.LOCK, lblLockedRecordsCount = new Label("0"), "-fx-text-fill: #f39c12;"),
+                createKPI("Erros Hoje", Feather.ALERT_CIRCLE, lblErrorCount = new Label("0"),
+                        "-fx-text-fill: #e74c3c;"),
+                createKPI("Estado Motor", Feather.SHIELD, lblSystemHealth = new Label("ESTÁVEL"),
+                        "-fx-text-fill: #27ae60;"));
 
         // Painel de KPIs de Infraestrutura
         FlowPane kpiPaneBottom = new FlowPane(20, 20);
         kpiPaneBottom.setAlignment(Pos.CENTER);
         kpiPaneBottom.getChildren().addAll(
-            createKPI("Uptime Servidor", Feather.CLOCK, lblUptime = new Label("00h 00m 00s"), "-fx-text-fill: #3498db;"),
-            createKPI("Base de Dados", Feather.DATABASE, lblDBStatus = new Label("LIGADO"), "-fx-text-fill: #27ae60;"),
-            createKPI("Versão Core", Feather.INFO, new Label(resolveCoreVersion()), "-fx-text-fill: #7f8c8d;"),
-            createKPI("Ambiente", Feather.SERVER, new Label(resolveEnvironmentName()), "-fx-text-fill: #8e44ad;")
-        );
+                createKPI("Uptime Servidor", Feather.CLOCK, lblUptime = new Label("00h 00m 00s"),
+                        "-fx-text-fill: #3498db;"),
+                createKPI("Base de Dados", Feather.DATABASE, lblDBStatus = new Label("LIGADO"),
+                        "-fx-text-fill: #27ae60;"),
+                createKPI("Memória JVM", Feather.HARD_DRIVE, lblMemoryUsage = new Label("—"),
+                        "-fx-text-fill: #217346;"),
+                createKPI("Licença / Edição", Feather.KEY, lblLicenseStatus = new Label("—"),
+                        "-fx-text-fill: #217346;"));
 
         // Gráfico de Performance Real-Time
         HBox chartArea = new HBox(20);
         chartArea.setAlignment(Pos.CENTER);
-        
+
         VBox cpuBox = buildChartBox("Carga de CPU", cpuSeries, 0, 100, "%");
         double maxMemoryMb = Math.max(512, Math.ceil(Runtime.getRuntime().maxMemory() / (1024.0 * 1024.0)));
         VBox memBox = buildChartBox("Consumo de Memória", memSeries, 0, maxMemoryMb, "MB");
-        
+
         chartArea.getChildren().addAll(cpuBox, memBox);
 
         Node alertsCard = buildAlertsCard();
@@ -425,7 +474,8 @@ public class ConsoleView extends VBox {
         return scroll;
     }
 
-    private VBox buildChartBox(String title, XYChart.Series<Number, Number> series, double min, double max, String unit) {
+    private VBox buildChartBox(String title, XYChart.Series<Number, Number> series, double min, double max,
+            String unit) {
         VBox box = new VBox(10);
         box.getStyleClass().add("console-chart-card");
         box.setPadding(new Insets(15));
@@ -466,8 +516,7 @@ public class ConsoleView extends VBox {
         title.getStyleClass().add("h4");
 
         Label subtitle = new Label(
-                "Condições do sistema que exigem atenção: backups, módulos, bloqueios e eventos"
-        );
+                "Condições do sistema que exigem atenção: backups, módulos, bloqueios e eventos");
         subtitle.getStyleClass().add("text-muted");
 
         alertsContainer = new VBox(6);
@@ -476,11 +525,12 @@ public class ConsoleView extends VBox {
         return card;
     }
 
-    private record Alerta(String severidade, String mensagem, String accaoLabel, Runnable accao) {}
+    private record Alerta(String severidade, String mensagem, String accaoLabel, Runnable accao) {
+    }
 
     /** Recalcula a lista de alertas apresentada no Painel de Controlo. */
     private void updateAlertas(List<RecordLock> locks, long errosHoje,
-                               Collection<KubataModule> modulos, BackupRecord ultimoBackup) {
+            Collection<KubataModule> modulos, BackupRecord ultimoBackup) {
         if (alertsContainer == null) {
             return;
         }
@@ -495,8 +545,8 @@ public class ConsoleView extends VBox {
                     "danger",
                     "Modo de manutenção activo desde " + maintenanceModeService.getSince()
                             + (maintenanceModeService.getReason() == null
-                                ? ""
-                                : " — " + maintenanceModeService.getReason()),
+                                    ? ""
+                                    : " — " + maintenanceModeService.getReason()),
                     null, null));
         } else {
             alertas.add(new Alerta(
@@ -585,6 +635,39 @@ public class ConsoleView extends VBox {
                     null, null));
         }
 
+        // 6. Estado da licença e integridade do relógio
+        if (licencaEdicaoService != null) {
+            LicencaEdicaoService.ResumoEstado res = licencaEdicaoService.resumoEstado(java.time.LocalDate.now());
+            if (res.estado() == LicencaChaveV2.EstadoLicenca.EXPIRADA) {
+                alertas.add(new Alerta(
+                        "danger",
+                        "Licença da edição " + res.edicao() + " expirada em " + res.validade() + ".",
+                        "Diagnóstico",
+                        () -> tabPane.getSelectionModel().select(tabSystem)));
+            } else if (res.estado() == LicencaChaveV2.EstadoLicenca.A_EXPIRAR) {
+                alertas.add(new Alerta(
+                        "warning",
+                        "Licença " + res.edicao() + " expira em " + res.diasRestantes() + " dia(s).",
+                        "Diagnóstico",
+                        () -> tabPane.getSelectionModel().select(tabSystem)));
+            } else {
+                alertas.add(new Alerta(
+                        "success",
+                        "Licença activa: " + res.edicao() + " (" + res.formato() + ").",
+                        null, null));
+            }
+        }
+        if (licencaLimitesService != null) {
+            LicencaLimitesService.EstadoLimites lim = licencaLimitesService.estadoAtual(java.time.LocalDate.now());
+            if (!lim.relogioValido()) {
+                alertas.add(new Alerta(
+                        "danger",
+                        lim.mensagemRelogio(),
+                        "Diagnóstico",
+                        () -> tabPane.getSelectionModel().select(tabSystem)));
+            }
+        }
+
         alertsContainer.getChildren().clear();
         for (Alerta alerta : alertas) {
             alertsContainer.getChildren().add(createAlertRow(alerta));
@@ -649,13 +732,13 @@ public class ConsoleView extends VBox {
         VBox heading = new VBox(2);
         Label title = new Label(
                 "Consola de Administração",
-                IconUtils.icon(Feather.TERMINAL, 18)
-        );
+                KubataBrand.createLogoView(22).getImage() != null
+                        ? KubataBrand.createLogoView(22)
+                        : IconUtils.icon(Feather.TERMINAL, 18));
         title.getStyleClass().add("h3");
 
         Label subtitle = new Label(
-                "Monitorização operacional, sessões, segurança, logs e processos"
-        );
+                "Monitorização operacional, sessões, segurança, logs e processos");
         subtitle.getStyleClass().add("text-muted");
 
         heading.getChildren().addAll(title, subtitle);
@@ -682,24 +765,21 @@ public class ConsoleView extends VBox {
 
         Button btnRefresh = new Button(
                 "Actualizar",
-                IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL)
-        );
+                IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL));
         btnRefresh.getStyleClass().add("button-outlined");
         btnRefresh.setTooltip(new Tooltip("Actualizar todas as métricas e tabelas"));
         btnRefresh.setOnAction(e -> refreshAll());
 
         Button btnBroadcast = new Button(
                 "Mensagem",
-                IconUtils.icon(Feather.MESSAGE_SQUARE, IconUtils.SIZE_SMALL)
-        );
+                IconUtils.icon(Feather.MESSAGE_SQUARE, IconUtils.SIZE_SMALL));
         btnBroadcast.getStyleClass().add("button-primary");
         btnBroadcast.setTooltip(new Tooltip("Registar mensagem operacional"));
         btnBroadcast.setOnAction(e -> showBroadcastDialog());
 
         Button btnMaintenance = new Button(
                 "Manutenção",
-                IconUtils.icon(Feather.ALERT_TRIANGLE, IconUtils.SIZE_SMALL)
-        );
+                IconUtils.icon(Feather.ALERT_TRIANGLE, IconUtils.SIZE_SMALL));
         btnMaintenance.getStyleClass().add("button-danger");
         btnMaintenance.setTooltip(new Tooltip("Activar ou desactivar o modo de manutenção"));
         btnMaintenance.setOnAction(e -> toggleMaintenanceMode());
@@ -711,8 +791,7 @@ public class ConsoleView extends VBox {
                 chkAutoRefresh,
                 btnRefresh,
                 btnBroadcast,
-                btnMaintenance
-        );
+                btnMaintenance);
         return box;
     }
 
@@ -720,13 +799,19 @@ public class ConsoleView extends VBox {
         AdvancedTableView<ActiveSession> table = new AdvancedTableView<>(activeSessions);
         TableUtils.standardize(table);
 
-        table.getColumns().add(TableUtils.createTextColumn("Utilizador", s -> new SimpleStringProperty(s.getValue().getUserName())));
-        table.getColumns().add(TableUtils.createTextColumn("Login", s -> new SimpleStringProperty(s.getValue().getLoginTime())));
-        table.getColumns().add(TableUtils.createTextColumn("Duração", s -> new SimpleStringProperty(s.getValue().getDuracaoTexto())));
-        table.getColumns().add(TableUtils.createTextColumn("Máquina", s -> new SimpleStringProperty(s.getValue().getWorkstation())));
+        table.getColumns().add(
+                TableUtils.createTextColumn("Utilizador", s -> new SimpleStringProperty(s.getValue().getUserName())));
+        table.getColumns()
+                .add(TableUtils.createTextColumn("Login", s -> new SimpleStringProperty(s.getValue().getLoginTime())));
+        table.getColumns().add(
+                TableUtils.createTextColumn("Duração", s -> new SimpleStringProperty(s.getValue().getDuracaoTexto())));
+        table.getColumns().add(
+                TableUtils.createTextColumn("Máquina", s -> new SimpleStringProperty(s.getValue().getWorkstation())));
         table.getColumns().add(TableUtils.createTextColumn("IP", s -> new SimpleStringProperty(s.getValue().getIp())));
-        table.getColumns().add(TableUtils.createTextColumn("Módulo/Empresa", s -> new SimpleStringProperty(s.getValue().getContext())));
-        table.getColumns().add(TableUtils.createTextColumn("Memória", s -> new SimpleStringProperty(s.getValue().getMemory())));
+        table.getColumns().add(TableUtils.createTextColumn("Módulo/Empresa",
+                s -> new SimpleStringProperty(s.getValue().getContext())));
+        table.getColumns()
+                .add(TableUtils.createTextColumn("Memória", s -> new SimpleStringProperty(s.getValue().getMemory())));
 
         TableColumn<ActiveSession, Void> colActions = new TableColumn<>("Ações");
         colActions.setCellFactory(col -> new TableCell<>() {
@@ -742,6 +827,7 @@ public class ConsoleView extends VBox {
                 btnKick.setTooltip(new Tooltip("Forçar Saída"));
                 btnKick.setOnAction(e -> kickUser(getTableView().getItems().get(getIndex())));
             }
+
             @Override
             protected void updateItem(Void item, boolean empty) {
                 super.updateItem(item, empty);
@@ -751,7 +837,27 @@ public class ConsoleView extends VBox {
         });
         table.getColumns().add(colActions);
 
-        return table.withSearchBar();
+        Button btnKickAll = new Button(
+                "Encerrar outras sessões",
+                IconUtils.icon(Feather.USER_X, IconUtils.SIZE_SMALL));
+        btnKickAll.getStyleClass().add("button-outlined");
+        btnKickAll.setTooltip(new Tooltip("Encerra todas as sessões activas excepto a sessão actual"));
+        btnKickAll.setOnAction(e -> kickOtherSessions());
+
+        Button btnRefreshSessions = new Button(
+                "Actualizar",
+                IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL));
+        btnRefreshSessions.getStyleClass().add("button-outlined");
+        btnRefreshSessions.setOnAction(e -> refreshAll());
+
+        HBox sessionBar = new HBox(10, btnKickAll, btnRefreshSessions);
+        sessionBar.setAlignment(Pos.CENTER_LEFT);
+        sessionBar.getStyleClass().add("console-tab-toolbar");
+        sessionBar.setPadding(new Insets(8, 14, 8, 14));
+
+        Node tableNode = table.withSearchBar();
+        VBox.setVgrow(tableNode, Priority.ALWAYS);
+        return new VBox(0, sessionBar, tableNode);
     }
 
     private Node buildLocksTab() {
@@ -760,11 +866,16 @@ public class ConsoleView extends VBox {
         locksTable.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         locksTable.getColumns().add(locksTable.createSelectionColumn());
 
-        locksTable.getColumns().add(TableUtils.createTextColumn("Tipo de Registo", l -> new SimpleStringProperty(l.getValue().getEntityType())));
-        locksTable.getColumns().add(TableUtils.createTextColumn("ID Registo", l -> new SimpleStringProperty(l.getValue().getEntityId())));
-        locksTable.getColumns().add(TableUtils.createTextColumn("Bloqueado Por", l -> new SimpleStringProperty(l.getValue().getUserName())));
-        locksTable.getColumns().add(TableUtils.createTextColumn("Desde", l -> new SimpleStringProperty(l.getValue().getLockedSince())));
-        locksTable.getColumns().add(TableUtils.createTextColumn("Duração", l -> new SimpleStringProperty(l.getValue().getDuracaoTexto())));
+        locksTable.getColumns().add(TableUtils.createTextColumn("Tipo de Registo",
+                l -> new SimpleStringProperty(l.getValue().getEntityType())));
+        locksTable.getColumns().add(
+                TableUtils.createTextColumn("ID Registo", l -> new SimpleStringProperty(l.getValue().getEntityId())));
+        locksTable.getColumns().add(TableUtils.createTextColumn("Bloqueado Por",
+                l -> new SimpleStringProperty(l.getValue().getUserName())));
+        locksTable.getColumns().add(
+                TableUtils.createTextColumn("Desde", l -> new SimpleStringProperty(l.getValue().getLockedSince())));
+        locksTable.getColumns().add(
+                TableUtils.createTextColumn("Duração", l -> new SimpleStringProperty(l.getValue().getDuracaoTexto())));
 
         TableColumn<LockedRecord, Void> colActions = new TableColumn<>("Ações");
         colActions.setCellFactory(col -> new TableCell<>() {
@@ -774,6 +885,7 @@ public class ConsoleView extends VBox {
                 btnUnlock.setTooltip(new Tooltip("Anular Bloqueio"));
                 btnUnlock.setOnAction(e -> unlockRecord(getTableView().getItems().get(getIndex())));
             }
+
             @Override
             protected void updateItem(Void item, boolean empty) {
                 super.updateItem(item, empty);
@@ -785,8 +897,7 @@ public class ConsoleView extends VBox {
 
         Button btnUnlockSelected = new Button(
                 "Anular seleção",
-                IconUtils.icon(Feather.UNLOCK, IconUtils.SIZE_SMALL)
-        );
+                IconUtils.icon(Feather.UNLOCK, IconUtils.SIZE_SMALL));
         btnUnlockSelected.getStyleClass().add("button-success");
         btnUnlockSelected.setTooltip(new Tooltip(
                 "Anula os bloqueios dos registos seleccionados (como no Primavera V10)"));
@@ -794,8 +905,7 @@ public class ConsoleView extends VBox {
 
         Button btnRefreshLocks = new Button(
                 "Actualizar",
-                IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL)
-        );
+                IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL));
         btnRefreshLocks.getStyleClass().add("button-outlined");
         btnRefreshLocks.setOnAction(e -> refreshAll());
 
@@ -825,7 +935,8 @@ public class ConsoleView extends VBox {
         filters.getStyleClass().add("console-tab-toolbar");
         filters.setPadding(new Insets(10, 14, 10, 14));
 
-        cmbLevel = new ComboBox<>(FXCollections.observableArrayList("TODOS", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"));
+        cmbLevel = new ComboBox<>(
+                FXCollections.observableArrayList("TODOS", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"));
         cmbLevel.setValue("TODOS");
         cmbLevel.setPrefWidth(120);
 
@@ -845,22 +956,30 @@ public class ConsoleView extends VBox {
         cmbCategory.valueProperty().addListener((obs, o, n) -> applyLogFilters());
         txtLogSearch.textProperty().addListener((obs, o, n) -> applyLogFilters());
 
+        Button btnClearFilters = new Button("Limpar", IconUtils.icon(Feather.X, IconUtils.SIZE_SMALL));
+        btnClearFilters.getStyleClass().add("button-outlined");
+        btnClearFilters.setOnAction(e -> {
+            cmbLevel.setValue("TODOS");
+            cmbCategory.setValue("TODOS");
+            txtLogSearch.clear();
+        });
+
         Button btnExport = new Button("Exportar", IconUtils.icon(Feather.DOWNLOAD, IconUtils.SIZE_SMALL));
         btnExport.getStyleClass().add("button-outlined");
         btnExport.setTooltip(new Tooltip("Exporta os eventos filtrados para ficheiro CSV"));
         btnExport.setOnAction(e -> exportLogs());
 
         filters.getChildren().addAll(
-            new Label("Nível:"), cmbLevel,
-            new Label("Categoria:"), cmbCategory,
-            new Label("Pesquisar:"), txtLogSearch,
-            lblLogCount,
-            btnExport
-        );
+                new Label("Nível:"), cmbLevel,
+                new Label("Categoria:"), cmbCategory,
+                new Label("Pesquisar:"), txtLogSearch,
+                lblLogCount,
+                btnClearFilters,
+                btnExport);
 
         AdvancedTableView<SystemLog> table = new AdvancedTableView<>(filteredLogs);
         TableUtils.standardize(table);
-        
+
         table.setRowFactory(tv -> {
             TableRow<SystemLog> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
@@ -876,8 +995,10 @@ public class ConsoleView extends VBox {
         colTime.setCellFactory(col -> new TableCell<>() {
             @Override
             protected void updateItem(LocalDateTime item, boolean empty) {
-                if (empty || item == null) setText(null);
-                else setText(item.format(DateTimeFormatter.ofPattern("HH:mm:ss")));
+                if (empty || item == null)
+                    setText(null);
+                else
+                    setText(item.format(DateTimeFormatter.ofPattern("dd/MM HH:mm:ss")));
             }
         });
 
@@ -886,8 +1007,7 @@ public class ConsoleView extends VBox {
         colLevel.setCellValueFactory(l -> new SimpleStringProperty(
                 l.getValue().getLogLevel() != null
                         ? l.getValue().getLogLevel().name()
-                        : "INFO"
-        ));
+                        : "INFO"));
         colLevel.setCellFactory(col -> new TableCell<>() {
             @Override
             protected void updateItem(String item, boolean empty) {
@@ -915,17 +1035,15 @@ public class ConsoleView extends VBox {
         });
 
         TableColumn<SystemLog, String> colCategory = new TableColumn<>("Categoria");
-        colCategory.setCellValueFactory(l ->
-                new SimpleStringProperty(l.getValue().getCategory()));
+        colCategory.setCellValueFactory(l -> new SimpleStringProperty(l.getValue().getCategory()));
 
         TableColumn<SystemLog, String> colMessage = new TableColumn<>("Mensagem");
-        colMessage.setCellValueFactory(l ->
-                new SimpleStringProperty(l.getValue().getMessage()));
+        colMessage.setCellValueFactory(l -> new SimpleStringProperty(l.getValue().getMessage()));
 
         table.getColumns().addAll(colLevel, colCategory, colMessage);
 
         VBox.setVgrow(table, Priority.ALWAYS);
-        content.getChildren().addAll(filters, table.withSearchBar());
+        content.getChildren().addAll(filters, table);
 
         return content;
     }
@@ -969,10 +1087,13 @@ public class ConsoleView extends VBox {
         AdvancedTableView<ModuleStatus> table = new AdvancedTableView<>(moduleStatuses);
         TableUtils.standardize(table);
 
-        table.getColumns().add(TableUtils.createTextColumn("Módulo", m -> new SimpleStringProperty(m.getValue().getName())));
-        table.getColumns().add(TableUtils.createTextColumn("Descrição", m -> new SimpleStringProperty(m.getValue().getDescription())));
-        table.getColumns().add(TableUtils.createTextColumn("Versão", m -> new SimpleStringProperty(m.getValue().getVersion())));
-        
+        table.getColumns()
+                .add(TableUtils.createTextColumn("Módulo", m -> new SimpleStringProperty(m.getValue().getName())));
+        table.getColumns().add(
+                TableUtils.createTextColumn("Descrição", m -> new SimpleStringProperty(m.getValue().getDescription())));
+        table.getColumns()
+                .add(TableUtils.createTextColumn("Versão", m -> new SimpleStringProperty(m.getValue().getVersion())));
+
         TableColumn<ModuleStatus, String> colStatus = new TableColumn<>("Estado");
         colStatus.setCellValueFactory(m -> new SimpleStringProperty(m.getValue().getStatus()));
         colStatus.setCellFactory(col -> new TableCell<>() {
@@ -985,18 +1106,42 @@ public class ConsoleView extends VBox {
                 } else {
                     Label lbl = new Label(item.toUpperCase());
                     lbl.getStyleClass().add("badge");
-                    if (item.equalsIgnoreCase("ONLINE")) lbl.getStyleClass().add("badge-success");
-                    else if (item.equalsIgnoreCase("OFFLINE")) lbl.getStyleClass().add("badge-danger");
-                    else lbl.getStyleClass().add("badge-warning");
+                    if (item.equalsIgnoreCase("ONLINE"))
+                        lbl.getStyleClass().add("badge-success");
+                    else if (item.equalsIgnoreCase("OFFLINE"))
+                        lbl.getStyleClass().add("badge-danger");
+                    else
+                        lbl.getStyleClass().add("badge-warning");
                     setGraphic(lbl);
                 }
             }
         });
         table.getColumns().add(colStatus);
-        
-        table.getColumns().add(TableUtils.createTextColumn("Último Check", m -> new SimpleStringProperty(m.getValue().getLastCheck())));
 
-        return table.withSearchBar();
+        table.getColumns().add(TableUtils.createTextColumn("Último Check",
+                m -> new SimpleStringProperty(m.getValue().getLastCheck())));
+
+        Button btnKickAll = new Button(
+                "Encerrar outras sessões",
+                IconUtils.icon(Feather.USER_X, IconUtils.SIZE_SMALL));
+        btnKickAll.getStyleClass().add("button-outlined");
+        btnKickAll.setTooltip(new Tooltip("Encerra todas as sessões activas excepto a sessão actual"));
+        btnKickAll.setOnAction(e -> kickOtherSessions());
+
+        Button btnRefreshSessions = new Button(
+                "Actualizar",
+                IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL));
+        btnRefreshSessions.getStyleClass().add("button-outlined");
+        btnRefreshSessions.setOnAction(e -> refreshAll());
+
+        HBox sessionBar = new HBox(10, btnKickAll, btnRefreshSessions);
+        sessionBar.setAlignment(Pos.CENTER_LEFT);
+        sessionBar.getStyleClass().add("console-tab-toolbar");
+        sessionBar.setPadding(new Insets(8, 14, 8, 14));
+
+        Node tableNode = table.withSearchBar();
+        VBox.setVgrow(tableNode, Priority.ALWAYS);
+        return new VBox(0, sessionBar, tableNode);
     }
 
     private Node buildProcessesTab() {
@@ -1004,7 +1149,8 @@ public class ConsoleView extends VBox {
         TableUtils.standardize(table);
 
         table.getColumns().add(TableUtils.createTextColumn("Processo", p -> p.getValue().titleProperty()));
-        table.getColumns().add(TableUtils.createTextColumn("Tipo", p -> new SimpleStringProperty(p.getValue().getActionType())));
+        table.getColumns()
+                .add(TableUtils.createTextColumn("Tipo", p -> new SimpleStringProperty(p.getValue().getActionType())));
 
         TableColumn<AdminJob, String> colCreatedAt = new TableColumn<>("Iniciado");
         colCreatedAt.setCellValueFactory(p -> new SimpleStringProperty(
@@ -1017,11 +1163,15 @@ public class ConsoleView extends VBox {
         colProgress.setCellValueFactory(p -> p.getValue().progressProperty());
         colProgress.setCellFactory(col -> new TableCell<>() {
             private final ProgressBar pb = new ProgressBar();
-            { pb.setMaxWidth(Double.MAX_VALUE); }
+            {
+                pb.setMaxWidth(Double.MAX_VALUE);
+            }
+
             @Override
             protected void updateItem(Number item, boolean empty) {
                 super.updateItem(item, empty);
-                if (empty || item == null) setGraphic(null);
+                if (empty || item == null)
+                    setGraphic(null);
                 else {
                     double v = item.doubleValue();
                     pb.setProgress(v);
@@ -1030,7 +1180,7 @@ public class ConsoleView extends VBox {
             }
         });
         table.getColumns().add(colProgress);
-        
+
         table.getColumns().add(TableUtils.createTextColumn("Estado", p -> p.getValue().statusTextProperty()));
 
         TableColumn<AdminJob, Void> colActions = new TableColumn<>("Ações");
@@ -1041,10 +1191,12 @@ public class ConsoleView extends VBox {
                 btnCancel.setTooltip(new Tooltip("Cancelar Processo"));
                 btnCancel.setOnAction(e -> cancelProcess(getTableView().getItems().get(getIndex())));
             }
+
             @Override
             protected void updateItem(Void item, boolean empty) {
                 super.updateItem(item, empty);
-                if (empty) setGraphic(null);
+                if (empty)
+                    setGraphic(null);
                 else {
                     AdminJob p = getTableView().getItems().get(getIndex());
                     setGraphic(p.getStatus() == AdminJob.Status.RUNNING ? btnCancel : null);
@@ -1061,7 +1213,7 @@ public class ConsoleView extends VBox {
         persistenceService.executeSilent(() -> {
             // Obter sessões reais da base de dados
             List<UserSession> sessions = userSessionRepository.findAll();
-            
+
             // Obter bloqueios reais da base de dados
             List<RecordLock> locks = recordLockRepository.findAll();
 
@@ -1083,25 +1235,23 @@ public class ConsoleView extends VBox {
                 DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss");
                 for (UserSession s : sessions) {
                     activeSessions.add(new ActiveSession(
-                        s.getUsername(), 
-                        s.getLoginTime() != null ? s.getLoginTime().format(timeFormatter) : "—",
-                        s.getLoginTime(), 
-                        s.getWorkstation(), 
-                        s.getIpAddress(), 
-                        s.getContext(), 
-                        s.getMemoryUsage() != null ? s.getMemoryUsage() : "N/A"
-                    ));
+                            s.getUsername(),
+                            s.getLoginTime() != null ? s.getLoginTime().format(timeFormatter) : "—",
+                            s.getLoginTime(),
+                            s.getWorkstation(),
+                            s.getIpAddress(),
+                            s.getContext(),
+                            s.getMemoryUsage() != null ? s.getMemoryUsage() : "N/A"));
                 }
 
                 lockedRecords.clear();
                 for (RecordLock l : locks) {
                     lockedRecords.add(new LockedRecord(
-                        l.getEntityType(), 
-                        l.getEntityId(), 
-                        l.getUsername(), 
-                        l.getLockedSince() != null ? l.getLockedSince().format(timeFormatter) : "—",
-                        l.getLockedSince()
-                    ));
+                            l.getEntityType(),
+                            l.getEntityId(),
+                            l.getUsername(),
+                            l.getLockedSince() != null ? l.getLockedSince().format(timeFormatter) : "—",
+                            l.getLockedSince()));
                 }
 
                 systemLogs.setAll(logs);
@@ -1111,25 +1261,26 @@ public class ConsoleView extends VBox {
                 moduleStatuses.clear();
                 for (KubataModule m : modules) {
                     moduleStatuses.add(new ModuleStatus(
-                        m.getModuleName(), 
-                        m.getModuleDescription(),
-                        m.getVersion(), 
-                        m.isActive() ? "ONLINE" : "OFFLINE", 
-                        LocalDateTime.now().format(timeFormatter)
-                    ));
+                            m.getModuleName(),
+                            m.getModuleDescription(),
+                            m.getVersion(),
+                            m.isActive() ? "ONLINE" : "OFFLINE",
+                            LocalDateTime.now().format(timeFormatter)));
                 }
 
                 // Atualizar KPIs
                 lblActiveSessionsCount.setText(String.valueOf(activeSessions.size()));
                 lblLockedRecordsCount.setText(String.valueOf(lockedRecords.size()));
-                
+                updateMaintenanceIndicator();
+                updateLicenseInfo();
+
                 LocalDateTime todayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
                 long errorCount = systemLogs.stream()
                         .filter(l -> l.getLogLevel() == SystemLog.LogLevel.ERROR)
                         .filter(l -> l.getTimestamp() != null && !l.getTimestamp().isBefore(todayStart))
                         .count();
                 lblErrorCount.setText(String.valueOf(errorCount));
-                
+
                 if (errorCount > 10) {
                     lblSystemHealth.setText("CRÍTICO");
                     lblSystemHealth.setStyle("-fx-text-fill: #e74c3c; -fx-font-size: 24px; -fx-font-weight: bold;");
@@ -1148,7 +1299,10 @@ public class ConsoleView extends VBox {
         }, null);
     }
 
-    /** Actualiza a combo de categorias com as categorias realmente existentes nos eventos. */
+    /**
+     * Actualiza a combo de categorias com as categorias realmente existentes nos
+     * eventos.
+     */
     private void refreshLogCategories() {
         if (cmbCategory == null) {
             return;
@@ -1190,28 +1344,61 @@ public class ConsoleView extends VBox {
     }
 
     private void kickUser(ActiveSession session) {
-        modalManager.showConfirmModal(new Label("Forçar a saída do utilizador " + session.getUserName() + "?\nEsta ação encerrará a sessão imediatamente."), 
+        modalManager.showConfirmModal(
+                new Label("Forçar a saída do utilizador " + session.getUserName()
+                        + "?\nEsta ação encerrará a sessão imediatamente."),
                 "Kick Utilizador", () -> {
-            persistenceService.executeAsync(() -> {
-                userSessionRepository.findByUsername(session.getUserName())
-                    .ifPresent(userSessionRepository::delete);
-            }, "USER_KICK", "CONSOLE", "Utilizador " + session.getUserName() + " removido do sistema", () -> {
-                activeSessions.remove(session);
-                lblActiveSessionsCount.setText(String.valueOf(activeSessions.size()));
-            });
-        }, null);
+                    persistenceService.executeAsync(() -> {
+                        userSessionRepository.findByUsername(session.getUserName())
+                                .ifPresent(userSessionRepository::delete);
+                    }, "USER_KICK", "CONSOLE", "Utilizador " + session.getUserName() + " removido do sistema", () -> {
+                        activeSessions.remove(session);
+                        lblActiveSessionsCount.setText(String.valueOf(activeSessions.size()));
+                        updateStatusBar(moduleRegistry.getAllModules());
+                    });
+                }, null);
+    }
+
+    private void kickOtherSessions() {
+        String currentUser = sessionManager.getUser() != null ? sessionManager.getUser().getNome() : "";
+        List<ActiveSession> others = activeSessions.stream()
+                .filter(s -> s.getUserName() != null && !s.getUserName().equalsIgnoreCase(currentUser))
+                .collect(Collectors.toList());
+        if (others.isEmpty()) {
+            notificationService.showInfo("Sem outras sessões", "Não existem outras sessões activas para encerrar.");
+            return;
+        }
+        modalManager.showConfirmModal(
+                new Label("Encerrar " + others.size()
+                        + " outra(s) sessão(ões) activa(s)?\nA sua sessão actual será mantida."),
+                "Encerrar Outras Sessões",
+                () -> persistenceService.executeAsync(() -> {
+                    for (ActiveSession s : others) {
+                        userSessionRepository.findByUsername(s.getUserName()).ifPresent(userSessionRepository::delete);
+                    }
+                }, "USER_KICK_ALL", "CONSOLE", others.size() + " sessão(ões) encerrada(s)", () -> {
+                    activeSessions.removeAll(others);
+                    lblActiveSessionsCount.setText(String.valueOf(activeSessions.size()));
+                    updateStatusBar(moduleRegistry.getAllModules());
+                    notificationService.showSuccess("Sessões Encerradas", others.size() + " sessão(ões) terminada(s).");
+                }),
+                null);
     }
 
     private void unlockRecord(LockedRecord record) {
-        modalManager.showConfirmModal(new Label("Libertar o bloqueio do registo " + record.getEntityId() + "?\n\nAVISO: Se o utilizador ainda estiver a editar, poderá perder dados."), 
+        modalManager.showConfirmModal(
+                new Label("Libertar o bloqueio do registo " + record.getEntityId()
+                        + "?\n\nAVISO: Se o utilizador ainda estiver a editar, poderá perder dados."),
                 "Libertar Registo", () -> {
-            persistenceService.executeAsync(() -> {
-                recordLockRepository.deleteByEntityTypeAndEntityId(record.getEntityType(), record.getEntityId());
-            }, "RECORD_UNLOCK", "CONSOLE", "Bloqueio removido para " + record.getEntityId(), () -> {
-                lockedRecords.remove(record);
-                lblLockedRecordsCount.setText(String.valueOf(lockedRecords.size()));
-            });
-        }, null);
+                    persistenceService.executeAsync(() -> {
+                        recordLockRepository.deleteByEntityTypeAndEntityId(record.getEntityType(),
+                                record.getEntityId());
+                    }, "RECORD_UNLOCK", "CONSOLE", "Bloqueio removido para " + record.getEntityId(), () -> {
+                        lockedRecords.remove(record);
+                        lblLockedRecordsCount.setText(String.valueOf(lockedRecords.size()));
+                        updateStatusBar(moduleRegistry.getAllModules());
+                    });
+                }, null);
     }
 
     private void toggleMaintenanceMode() {
@@ -1223,11 +1410,11 @@ public class ConsoleView extends VBox {
 
         String text = enabled
                 ? "O sistema está em modo de manutenção desde "
-                    + maintenanceModeService.getSince()
-                    + ".\n\nPretende libertar o sistema para utilizadores normais?"
+                        + maintenanceModeService.getSince()
+                        + ".\n\nPretende libertar o sistema para utilizadores normais?"
                 : "Ativar o modo de manutenção?\n\n"
-                    + "Novos logins de utilizadores não administrativos serão bloqueados. "
-                    + "As operações administrativas continuarão disponíveis.";
+                        + "Novos logins de utilizadores não administrativos serão bloqueados. "
+                        + "As operações administrativas continuarão disponíveis.";
 
         GridPane grid = new GridPane();
         grid.setHgap(10);
@@ -1236,8 +1423,7 @@ public class ConsoleView extends VBox {
 
         Label reasonLabel = new Label("Motivo:");
         TextField reason = new TextField(
-                enabled ? maintenanceModeService.getReason() : "Manutenção programada"
-        );
+                enabled ? maintenanceModeService.getReason() : "Manutenção programada");
         reason.setPrefWidth(420);
         reason.setPromptText("Motivo apresentado aos utilizadores");
 
@@ -1262,23 +1448,21 @@ public class ConsoleView extends VBox {
                         maintenanceModeService.enable(reason.getText(), user);
                     }
                 },
-                "MAINTENANCE",
-                (enabled ? "Desativação" : "Ativação")
-                        + " do modo de manutenção",
-                () -> {
-                    boolean nowEnabled = maintenanceModeService.isEnabled();
-                    notificationService.showInfo(
-                            nowEnabled
-                                    ? "Manutenção Ativada"
-                                    : "Manutenção Desativada",
-                            nowEnabled
-                                    ? maintenanceModeService.getReason()
-                                    : "O acesso normal foi restaurado."
-                    );
-                    refreshAll();
-                }),
-                null
-        );
+                        "MAINTENANCE",
+                        (enabled ? "Desativação" : "Ativação")
+                                + " do modo de manutenção",
+                        () -> {
+                            boolean nowEnabled = maintenanceModeService.isEnabled();
+                            notificationService.showInfo(
+                                    nowEnabled
+                                            ? "Manutenção Ativada"
+                                            : "Manutenção Desativada",
+                                    nowEnabled
+                                            ? maintenanceModeService.getReason()
+                                            : "O acesso normal foi restaurado.");
+                            refreshAll();
+                        }),
+                null);
     }
 
     private void showBroadcastDialog() {
@@ -1286,8 +1470,7 @@ public class ConsoleView extends VBox {
 
         TextArea txtMsg = new TextArea();
         txtMsg.setPromptText(
-                "Mensagem operacional para os utilizadores..."
-        );
+                "Mensagem operacional para os utilizadores...");
         txtMsg.setPrefRowCount(4);
         txtMsg.setWrapText(true);
 
@@ -1296,8 +1479,7 @@ public class ConsoleView extends VBox {
         content.getChildren().addAll(
                 new Label("Mensagem do sistema:"),
                 txtMsg,
-                chkUrgent
-        );
+                chkUrgent);
 
         modalManager.showConfirmModal(
                 content,
@@ -1313,8 +1495,7 @@ public class ConsoleView extends VBox {
                                 "Mensagem inválida",
                                 "Introduza uma mensagem antes de enviar.",
                                 "warning",
-                                null
-                        );
+                                null);
                         return;
                     }
 
@@ -1323,8 +1504,7 @@ public class ConsoleView extends VBox {
                         log.setLogLevel(
                                 urgent
                                         ? SystemLog.LogLevel.WARN
-                                        : SystemLog.LogLevel.INFO
-                        );
+                                        : SystemLog.LogLevel.INFO);
                         log.setCategory("BROADCAST");
                         log.setSource("Kubata Administrator");
                         log.setMessage(msg);
@@ -1338,31 +1518,26 @@ public class ConsoleView extends VBox {
                                     java.util.Map.of(
                                             "message", msg,
                                             "urgent", urgent,
-                                            "source", "Kubata Administrator"
-                                    )
-                            );
+                                            "source", "Kubata Administrator"));
                         }
                     },
-                    "BROADCAST",
-                    "CONSOLE",
-                    "Mensagem operacional emitida para o ecossistema Kubata",
-                    () -> {
-                        if (urgent) {
-                            notificationService.showWarning(
-                                    "Mensagem do Sistema",
-                                    msg
-                            );
-                        } else {
-                            notificationService.showInfo(
-                                    "Mensagem do Sistema",
-                                    msg
-                            );
-                        }
-                        refreshAll();
-                    });
+                            "BROADCAST",
+                            "CONSOLE",
+                            "Mensagem operacional emitida para o ecossistema Kubata",
+                            () -> {
+                                if (urgent) {
+                                    notificationService.showWarning(
+                                            "Mensagem do Sistema",
+                                            msg);
+                                } else {
+                                    notificationService.showInfo(
+                                            "Mensagem do Sistema",
+                                            msg);
+                                }
+                                refreshAll();
+                            });
                 },
-                null
-        );
+                null);
     }
 
     private void showLogDetails(SystemLog log) {
@@ -1373,7 +1548,7 @@ public class ConsoleView extends VBox {
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(8);
-        
+
         grid.add(new Label("Data/Hora:"), 0, 0);
         grid.add(new Label(log.getTimestamp().toString()), 1, 0);
         grid.add(new Label("Nível:"), 0, 1);
@@ -1402,7 +1577,28 @@ public class ConsoleView extends VBox {
             content.getChildren().addAll(new Separator(), lblStack, txtStack);
         }
 
-        modalManager.showModal(content, new ModalManager.ModalConfig().title("Detalhes do Evento").size(650, 500).resizable(true));
+        Button btnCopy = new Button("Copiar detalhes", IconUtils.icon(Feather.COPY, 12));
+        btnCopy.getStyleClass().add("button-outlined");
+        btnCopy.setOnAction(e -> {
+            String full = "Data/Hora: " + log.getTimestamp()
+                    + "\nNível: " + log.getLogLevel()
+                    + "\nCategoria: " + log.getCategory()
+                    + "\nFonte: " + log.getSource()
+                    + "\nMensagem: " + log.getMessage()
+                    + (log.getStackTrace() != null && !log.getStackTrace().isEmpty()
+                            ? "\n\nStack Trace:\n" + log.getStackTrace()
+                            : "");
+            javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+            cc.putString(full);
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+            notificationService.showInfo("Copiado", "Detalhes do evento copiados para a área de transferência.");
+        });
+        HBox copyBar = new HBox(btnCopy);
+        copyBar.setAlignment(Pos.CENTER_RIGHT);
+        content.getChildren().add(copyBar);
+
+        modalManager.showModal(content,
+                new ModalManager.ModalConfig().title("Detalhes do Evento").size(680, 540).resizable(true));
     }
 
     private void exportLogs() {
@@ -1410,7 +1606,7 @@ public class ConsoleView extends VBox {
         fileChooser.setTitle("Exportar Logs");
         fileChooser.setInitialFileName("logs_export_" + System.currentTimeMillis() + ".csv");
         fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files", "*.csv"));
-        
+
         File file = fileChooser.showSaveDialog(getScene().getWindow());
         if (file != null) {
             try (PrintWriter writer = new PrintWriter(file, java.nio.charset.StandardCharsets.UTF_8)) {
@@ -1418,38 +1614,38 @@ public class ConsoleView extends VBox {
                 for (SystemLog log : filteredLogs) {
                     writer.println(
                             csvValue(log.getTimestamp()) + ";" +
-                            csvValue(log.getLogLevel()) + ";" +
-                            csvValue(log.getCategory()) + ";" +
-                            csvValue(log.getMessage())
-                    );
+                                    csvValue(log.getLogLevel()) + ";" +
+                                    csvValue(log.getCategory()) + ";" +
+                                    csvValue(log.getMessage()));
                 }
                 notificationService.showSuccess(
                         "Exportação Concluída",
-                        "Os logs foram exportados para " + file.getName()
-                );
+                        "Os logs foram exportados para " + file.getName());
             } catch (Exception ex) {
                 notificationService.showError(
                         "Erro na Exportação",
-                        "Não foi possível gravar o ficheiro: " + ex.getMessage()
-                );
+                        "Não foi possível gravar o ficheiro: " + ex.getMessage());
             }
         }
     }
 
     private void cancelProcess(AdminJob process) {
-        modalManager.showConfirmModal(new Label("Tem a certeza que deseja cancelar o processo: " + process.getTitle() + "?"), 
+        modalManager.showConfirmModal(
+                new Label("Tem a certeza que deseja cancelar o processo: " + process.getTitle() + "?"),
                 "Cancelar Processo", () -> {
-            notificationService.showWarning("Processo Cancelado", "O processo foi interrompido com sucesso.");
-            jobManager.cancel(process);
-            refreshAll();
-        }, null);
+                    notificationService.showWarning("Processo Cancelado", "O processo foi interrompido com sucesso.");
+                    jobManager.cancel(process);
+                    refreshAll();
+                }, null);
     }
 
-    // Classes Auxiliares (Diferente do Primavera, aqui usamos POJOs simples para a UI)
+    // Classes Auxiliares (Diferente do Primavera, aqui usamos POJOs simples para a
+    // UI)
     public static class ActiveSession {
         private final SimpleStringProperty userName, loginTime, workstation, ip, context, memory;
         private final ObjectProperty<LocalDateTime> loginDateTime;
-        public ActiveSession(String u, String l, LocalDateTime loginDateTime, String w, String ip, String c, String m) { 
+
+        public ActiveSession(String u, String l, LocalDateTime loginDateTime, String w, String ip, String c, String m) {
             this.userName = new SimpleStringProperty(u);
             this.loginTime = new SimpleStringProperty(l);
             this.loginDateTime = new SimpleObjectProperty<>(loginDateTime);
@@ -1458,36 +1654,80 @@ public class ConsoleView extends VBox {
             this.context = new SimpleStringProperty(c);
             this.memory = new SimpleStringProperty(m);
         }
-        public String getUserName() { return userName.get(); }
-        public String getLoginTime() { return loginTime.get(); }
-        public String getWorkstation() { return workstation.get(); }
-        public String getIp() { return ip.get(); }
-        public String getContext() { return context.get(); }
-        public String getMemory() { return memory.get(); }
-        public LocalDateTime getLoginDateTime() { return loginDateTime.get(); }
-        public String getDuracaoTexto() { return formatDuracao(loginDateTime.get()); }
+
+        public String getUserName() {
+            return userName.get();
+        }
+
+        public String getLoginTime() {
+            return loginTime.get();
+        }
+
+        public String getWorkstation() {
+            return workstation.get();
+        }
+
+        public String getIp() {
+            return ip.get();
+        }
+
+        public String getContext() {
+            return context.get();
+        }
+
+        public String getMemory() {
+            return memory.get();
+        }
+
+        public LocalDateTime getLoginDateTime() {
+            return loginDateTime.get();
+        }
+
+        public String getDuracaoTexto() {
+            return formatDuracao(loginDateTime.get());
+        }
     }
 
     public static class LockedRecord {
         private final SimpleStringProperty entityType, entityId, userName, lockedSince;
         private final ObjectProperty<LocalDateTime> lockedSinceTime;
-        public LockedRecord(String t, String i, String u, String s, LocalDateTime lockedSince) { 
+
+        public LockedRecord(String t, String i, String u, String s, LocalDateTime lockedSince) {
             this.entityType = new SimpleStringProperty(t);
             this.entityId = new SimpleStringProperty(i);
             this.userName = new SimpleStringProperty(u);
             this.lockedSince = new SimpleStringProperty(s);
             this.lockedSinceTime = new SimpleObjectProperty<>(lockedSince);
         }
-        public String getEntityType() { return entityType.get(); }
-        public String getEntityId() { return entityId.get(); }
-        public String getUserName() { return userName.get(); }
-        public String getLockedSince() { return lockedSince.get(); }
-        public LocalDateTime getLockedSinceTime() { return lockedSinceTime.get(); }
-        public String getDuracaoTexto() { return formatDuracao(lockedSinceTime.get()); }
+
+        public String getEntityType() {
+            return entityType.get();
+        }
+
+        public String getEntityId() {
+            return entityId.get();
+        }
+
+        public String getUserName() {
+            return userName.get();
+        }
+
+        public String getLockedSince() {
+            return lockedSince.get();
+        }
+
+        public LocalDateTime getLockedSinceTime() {
+            return lockedSinceTime.get();
+        }
+
+        public String getDuracaoTexto() {
+            return formatDuracao(lockedSinceTime.get());
+        }
     }
 
-     public static class ModuleStatus {
+    public static class ModuleStatus {
         private final SimpleStringProperty name, description, version, status, lastCheck;
+
         public ModuleStatus(String n, String d, String v, String s, String l) {
             this.name = new SimpleStringProperty(n);
             this.description = new SimpleStringProperty(d);
@@ -1495,11 +1735,26 @@ public class ConsoleView extends VBox {
             this.status = new SimpleStringProperty(s);
             this.lastCheck = new SimpleStringProperty(l);
         }
-        public String getName() { return name.get(); }
-        public String getDescription() { return description.get(); }
-        public String getVersion() { return version.get(); }
-        public String getStatus() { return status.get(); }
-        public String getLastCheck() { return lastCheck.get(); }
+
+        public String getName() {
+            return name.get();
+        }
+
+        public String getDescription() {
+            return description.get();
+        }
+
+        public String getVersion() {
+            return version.get();
+        }
+
+        public String getStatus() {
+            return status.get();
+        }
+
+        public String getLastCheck() {
+            return lastCheck.get();
+        }
     }
 
     /** Formata a duração decorrida desde uma data/hora (ex.: "2h 05m"). */
@@ -1518,7 +1773,10 @@ public class ConsoleView extends VBox {
         return h > 0 ? h + "h " + String.format("%02dm", m) : m + "m";
     }
 
-    /** Anula em lote os bloqueios dos registos seleccionados (botão "Anular" do Primavera V10). */
+    /**
+     * Anula em lote os bloqueios dos registos seleccionados (botão "Anular" do
+     * Primavera V10).
+     */
     private void unlockSelectedRecords() {
         List<LockedRecord> selection = locksTable == null
                 ? new ArrayList<>()
@@ -1532,9 +1790,9 @@ public class ConsoleView extends VBox {
         }
 
         modalManager.showConfirmModal(new Label(
-                        "Anular " + selection.size() + " bloqueio(s) de registos?\n\n"
-                                + "AVISO: Se os utilizadores ainda estiverem a editar esses registos, "
-                                + "podem perder dados."),
+                "Anular " + selection.size() + " bloqueio(s) de registos?\n\n"
+                        + "AVISO: Se os utilizadores ainda estiverem a editar esses registos, "
+                        + "podem perder dados."),
                 "Anular Registos Bloqueados", () -> {
                     persistenceService.executeAsync(() -> {
                         for (LockedRecord record : selection) {
@@ -1579,8 +1837,7 @@ public class ConsoleView extends VBox {
                         "Mensagem inválida",
                         "Introduza uma mensagem antes de enviar.",
                         "warning",
-                        null
-                );
+                        null);
                 return;
             }
 
@@ -1603,21 +1860,19 @@ public class ConsoleView extends VBox {
                                     "targetUser", session.getUserName(),
                                     "message", msg,
                                     "urgent", urgent,
-                                    "source", "Kubata Administrator"
-                            )
-                    );
+                                    "source", "Kubata Administrator"));
                 }
             }, "MESSAGE", "CONSOLE",
                     "Mensagem enviada ao utilizador " + session.getUserName(),
                     () -> {
                         notificationService.showSuccess(
                                 "Mensagem Enviada",
-                                "Mensagem entregue ao utilizador " + session.getUserName() + "."
-                        );
+                                "Mensagem entregue ao utilizador " + session.getUserName() + ".");
                         refreshAll();
                     });
         }, null);
     }
+
     private void updateMaintenanceIndicator() {
         if (maintenanceStatusLabel == null) {
             return;
@@ -1627,8 +1882,7 @@ public class ConsoleView extends VBox {
             maintenanceStatusLabel.setText("● MANUTENÇÃO");
             maintenanceStatusLabel.getStyleClass().removeAll(
                     "console-maintenance-ok",
-                    "console-maintenance-warning"
-            );
+                    "console-maintenance-warning");
             if (!maintenanceStatusLabel.getStyleClass().contains("console-maintenance-on")) {
                 maintenanceStatusLabel.getStyleClass().add("console-maintenance-on");
             }
@@ -1636,10 +1890,140 @@ public class ConsoleView extends VBox {
             maintenanceStatusLabel.setText("● OPERACIONAL");
             maintenanceStatusLabel.getStyleClass().removeAll(
                     "console-maintenance-on",
-                    "console-maintenance-warning"
-            );
+                    "console-maintenance-warning");
             if (!maintenanceStatusLabel.getStyleClass().contains("console-maintenance-ok")) {
                 maintenanceStatusLabel.getStyleClass().add("console-maintenance-ok");
+            }
+        }
+    }
+
+    private Node buildSystemTab() {
+        VBox root = new VBox(16);
+        root.setPadding(new Insets(22));
+        root.getStyleClass().add("dashboard-pane");
+
+        // Card 1: Recursos JVM & CPU
+        VBox jvmCard = new VBox(10);
+        jvmCard.getStyleClass().add("console-chart-card");
+        jvmCard.setPadding(new Insets(16));
+        Label jvmTitle = new Label("Recursos do Servidor & JVM", IconUtils.icon(Feather.CPU, 15));
+        jvmTitle.getStyleClass().add("h4");
+
+        pbMemoryHeap = new ProgressBar(0);
+        pbMemoryHeap.setMaxWidth(Double.MAX_VALUE);
+        pbMemoryHeap.setPrefHeight(12);
+
+        lblSystemCpuText = new Label("—");
+        lblSystemMemText = new Label("—");
+        lblThreadCount = new Label(String.valueOf(ManagementFactory.getThreadMXBean().getThreadCount()));
+
+        GridPane jvmGrid = new GridPane();
+        jvmGrid.setHgap(18);
+        jvmGrid.setVgap(8);
+        jvmGrid.add(new Label("Versão Core:"), 0, 0);
+        jvmGrid.add(new Label(resolveCoreVersion()), 1, 0);
+        jvmGrid.add(new Label("Ambiente / Perfis:"), 0, 1);
+        jvmGrid.add(new Label(resolveEnvironmentName()), 1, 1);
+        jvmGrid.add(new Label("Java Runtime:"), 0, 2);
+        jvmGrid.add(new Label(System.getProperty("java.version", "—") + " · " + System.getProperty("java.vendor", "")),
+                1, 2);
+        jvmGrid.add(new Label("Sistema Operativo:"), 0, 3);
+        jvmGrid.add(new Label(System.getProperty("os.name", "—") + " " + System.getProperty("os.version", "") + " ("
+                + System.getProperty("os.arch", "") + ")"), 1, 3);
+        jvmGrid.add(new Label("Processadores:"), 0, 4);
+        jvmGrid.add(new Label(String.valueOf(Runtime.getRuntime().availableProcessors())), 1, 4);
+        jvmGrid.add(new Label("Carga CPU actual:"), 0, 5);
+        jvmGrid.add(lblSystemCpuText, 1, 5);
+        jvmGrid.add(new Label("Threads activas:"), 0, 6);
+        jvmGrid.add(lblThreadCount, 1, 6);
+        jvmGrid.add(new Label("Memória Heap:"), 0, 7);
+        jvmGrid.add(lblSystemMemText, 1, 7);
+
+        Button btnGc = new Button("Libertar Memória (GC)", IconUtils.icon(Feather.TRASH_2, 12));
+        btnGc.getStyleClass().add("button-outlined");
+        btnGc.setOnAction(e -> {
+            System.gc();
+            notificationService.showInfo("Garbage Collector", "Solicitada libertação de memória à JVM.");
+        });
+
+        jvmCard.getChildren().addAll(jvmTitle, new Separator(), jvmGrid, pbMemoryHeap, new HBox(btnGc));
+
+        // Card 2: Licenciamento & Segurança da Instalação
+        VBox licCard = new VBox(10);
+        licCard.getStyleClass().add("console-chart-card");
+        licCard.setPadding(new Insets(16));
+        Label licTitle = new Label("Licenciamento & Integridade da Máquina", IconUtils.icon(Feather.SHIELD, 15));
+        licTitle.getStyleClass().add("h4");
+
+        String fp = LicencaChaveV2.fingerprintMaquina();
+        lblSystemLicenseDetail = new Label("—");
+        lblSystemLimitsDetail = new Label("—");
+        lblSystemClockDetail = new Label("—");
+
+        TextField fpField = new TextField(fp);
+        fpField.setEditable(false);
+        fpField.setPrefWidth(220);
+        Button btnCopyFp = new Button("Copiar Fingerprint", IconUtils.icon(Feather.COPY, 12));
+        btnCopyFp.getStyleClass().add("button-outlined");
+        btnCopyFp.setOnAction(e -> {
+            javafx.scene.input.ClipboardContent cc = new javafx.scene.input.ClipboardContent();
+            cc.putString(fp);
+            javafx.scene.input.Clipboard.getSystemClipboard().setContent(cc);
+            notificationService.showInfo("Fingerprint copiado", fp);
+        });
+
+        GridPane licGrid = new GridPane();
+        licGrid.setHgap(18);
+        licGrid.setVgap(8);
+        licGrid.add(new Label("Edição / Estado:"), 0, 0);
+        licGrid.add(lblSystemLicenseDetail, 1, 0);
+        licGrid.add(new Label("Limites comerciais:"), 0, 1);
+        licGrid.add(lblSystemLimitsDetail, 1, 1);
+        licGrid.add(new Label("Relógio do sistema:"), 0, 2);
+        licGrid.add(lblSystemClockDetail, 1, 2);
+        licGrid.add(new Label("Fingerprint local:"), 0, 3);
+        licGrid.add(new HBox(8, fpField, btnCopyFp), 1, 3);
+
+        licCard.getChildren().addAll(licTitle, new Separator(), licGrid);
+
+        root.getChildren().addAll(jvmCard, licCard);
+        ScrollPane scroll = new ScrollPane(root);
+        scroll.setFitToWidth(true);
+        scroll.getStyleClass().add("transparent-scroll");
+        return scroll;
+    }
+
+    private void updateLicenseInfo() {
+        if (licencaEdicaoService != null) {
+            LicencaEdicaoService.ResumoEstado res = licencaEdicaoService.resumoEstado(java.time.LocalDate.now());
+            if (lblLicenseStatus != null) {
+                lblLicenseStatus.setText(res.edicao());
+                String color = switch (res.estado()) {
+                    case EXPIRADA -> "#e74c3c";
+                    case A_EXPIRAR -> "#f39c12";
+                    default -> "#217346";
+                };
+                lblLicenseStatus.setStyle("-fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: " + color + ";");
+            }
+            if (lblSystemLicenseDetail != null) {
+                String validadeTxt = res.validade() == null ? "Perpétua" : res.validade().toString();
+                lblSystemLicenseDetail.setText(
+                        res.edicao() + " · " + res.estado() + " (" + res.formato() + ") · Validade: " + validadeTxt);
+            }
+        }
+        if (licencaLimitesService != null) {
+            LicencaLimitesService.EstadoLimites lim = licencaLimitesService.estadoAtual(java.time.LocalDate.now());
+            if (lblSystemLimitsDetail != null) {
+                lblSystemLimitsDetail.setText("Empresas: " + lim.empresasAtuais()
+                        + (lim.limiteEmpresas() == null ? "/∞" : "/" + lim.limiteEmpresas())
+                        + "  ·  Utilizadores: " + lim.utilizadoresAtuais()
+                        + (lim.limiteUtilizadores() == null ? "/∞" : "/" + lim.limiteUtilizadores()));
+            }
+            if (lblSystemClockDetail != null) {
+                lblSystemClockDetail.setText(
+                        lim.relogioValido() ? "OK · Sem retrocesso detectado" : "ALERTA · " + lim.mensagemRelogio());
+                lblSystemClockDetail.setStyle(lim.relogioValido() ? "-fx-text-fill: #217346; -fx-font-weight: bold;"
+                        : "-fx-text-fill: #cf222e; -fx-font-weight: bold;");
             }
         }
     }

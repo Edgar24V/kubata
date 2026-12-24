@@ -154,7 +154,9 @@ public class FaturasController {
             Stage stage = new Stage();
             stage.setTitle("Nova Fatura");
             stage.initModality(Modality.APPLICATION_MODAL);
-            stage.setScene(new Scene(root));
+            Scene scene = new Scene(root);
+            ao.allon.kubata.faturacao.ui.util.ThemeManager.applySceneTheme(scene);
+            stage.setScene(scene);
             stage.showAndWait();
             
             carregarFaturas();

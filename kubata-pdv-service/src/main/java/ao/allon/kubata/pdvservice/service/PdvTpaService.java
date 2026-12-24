@@ -2,26 +2,28 @@ package ao.allon.kubata.pdvservice.service;
 
 import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
 import ao.allon.kubata.faturacao.service.AuditLogService;
+import ao.allon.kubata.pdvservice.perifericos.PdvPerifericosConfig;
+import ao.allon.kubata.pdvservice.perifericos.tpa.TpaDriver;
+import ao.allon.kubata.pdvservice.perifericos.tpa.TpaDriverFactory;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Integração com o terminal de pagamento automático (TPA / PIN pad).
  *
- * <p>Abstrai a comunicação com o terminal de cartão. O modo de funcionamento é
- * configurável pela propriedade de sistema {@code kubata.pdv.tpa.modo}:
+ * <p>Delega a comunicação num {@link TpaDriver} selecionado pela
+ * {@link TpaDriverFactory} conforme o modo configurado no posto:
  * <ul>
- *   <li>{@code SIMULADO} (por defeito) — o pagamento é aprovado localmente com uma
- *       referência de autorização gerada, permitindo operar sem hardware ligado
- *       (loja piloto/formação) e mantendo toda a venda registada e auditada.</li>
- *   <li>{@code EXTERNO} — reservado para o driver/protocolo do terminal real;
- *       devolve a referência a introduzir manualmente pelo operador.</li>
+ *   <li>{@code SIMULADO} (por defeito) — aprova localmente, sem hardware;</li>
+ *   <li>{@code SERIAL} — terminal ligado por porta série;</li>
+ *   <li>{@code TCP} — terminal/middleware acessível por rede;</li>
+ *   <li>{@code MANUAL} (legado {@code EXTERNO}) — referência introduzida pelo operador.</li>
  * </ul>
+ *
+ * <p>Sem configuração explícita recai em {@code SIMULADO}, garantindo que a venda
+ * nunca fica bloqueada por ausência de hardware.</p>
  */
 @Service
 public class PdvTpaService {
@@ -30,45 +32,50 @@ public class PdvTpaService {
     public record Transacao(String autorizacao, String nsu, String bandeira,
                             BigDecimal valor, boolean aprovada, String mensagem) {}
 
-    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyMMddHHmmss");
-
     private final AuditLogService auditLogService;
 
     public PdvTpaService(AuditLogService auditLogService) {
         this.auditLogService = auditLogService;
     }
 
+    /** Indica se o modo resolvido pelas propriedades de sistema é {@code SIMULADO}. */
     public boolean modoSimulado() {
-        return !"EXTERNO".equalsIgnoreCase(System.getProperty("kubata.pdv.tpa.modo", "SIMULADO"));
+        return modoSimulado(PdvPerifericosConfig.from(null));
+    }
+
+    /** Indica se o modo da configuração indicada é {@code SIMULADO}. */
+    public boolean modoSimulado(PdvPerifericosConfig cfg) {
+        return cfg != null && cfg.tpaSimulado();
     }
 
     /**
-     * Solicita o pagamento de um valor no terminal de cartão.
+     * Solicita o pagamento usando a configuração de periféricos das propriedades de sistema.
      *
      * @param valor   valor a cobrar (Kz)
      * @param bandeira bandeira/operador (opcional; default {@code MULTICAIXA})
      */
     public Transacao solicitarPagamento(BigDecimal valor, String bandeira) {
+        return solicitarPagamento(valor, bandeira, PdvPerifericosConfig.from(null));
+    }
+
+    /**
+     * Solicita o pagamento usando a configuração de periféricos do posto.
+     *
+     * @param cfg configuração por posto ({@code null} recai nas propriedades de sistema)
+     */
+    public Transacao solicitarPagamento(BigDecimal valor, String bandeira, PdvPerifericosConfig cfg) {
         if (valor == null || valor.signum() <= 0) {
             throw new IllegalArgumentException("O valor a cobrar no TPA deve ser positivo.");
         }
         String bandeiraEfetiva = (bandeira == null || bandeira.isBlank()) ? "MULTICAIXA" : bandeira.trim();
         BigDecimal valorArredondado = valor.setScale(2, RoundingMode.HALF_UP);
 
-        Transacao transacao;
-        if (modoSimulado()) {
-            String autorizacao = "A" + ThreadLocalRandom.current().nextInt(100000, 999999);
-            String nsu = LocalDateTime.now().format(STAMP)
-                    + String.format("%03d", ThreadLocalRandom.current().nextInt(0, 1000));
-            transacao = new Transacao(autorizacao, nsu, bandeiraEfetiva, valorArredondado, true,
-                    "Pagamento aprovado (modo simulado).");
-        } else {
-            transacao = new Transacao(null, null, bandeiraEfetiva, valorArredondado, false,
-                    "Introduza a referência de autorização impressa no talão do TPA.");
-        }
+        PdvPerifericosConfig config = cfg != null ? cfg : PdvPerifericosConfig.from(null);
+        TpaDriver driver = TpaDriverFactory.criar(config);
+        Transacao transacao = driver.autorizar(valorArredondado, bandeiraEfetiva);
 
         auditLogService.log("PDV_TPA", "TPA " + bandeiraEfetiva + " | Valor: " + valorArredondado
-                + " | Modo: " + (modoSimulado() ? "SIMULADO" : "EXTERNO")
+                + " | Modo: " + driver.getModo()
                 + " | Autorização: " + transacao.autorizacao()
                 + " | NSU: " + transacao.nsu());
         return transacao;

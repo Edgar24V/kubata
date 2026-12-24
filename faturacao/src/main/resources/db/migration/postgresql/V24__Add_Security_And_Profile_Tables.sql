@@ -1,10 +1,10 @@
 -- V24__Add_Security_And_Profile_Tables.sql
 
 -- Adicionar colunas à tabela users
-ALTER TABLE users ADD COLUMN perfil_id BIGINT;
-ALTER TABLE users ADD COLUMN mfa_secret VARCHAR(255);
-ALTER TABLE users ADD COLUMN mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL;
-ALTER TABLE users ADD COLUMN ultimo_acesso TIMESTAMP WITHOUT TIME ZONE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS perfil_id BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_secret VARCHAR(255);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS ultimo_acesso TIMESTAMP WITHOUT TIME ZONE;
 
 -- Criar tabela permissoes
 CREATE TABLE permissoes (

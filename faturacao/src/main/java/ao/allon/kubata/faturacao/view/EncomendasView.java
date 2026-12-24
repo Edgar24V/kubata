@@ -490,20 +490,39 @@ public class EncomendasView extends VBox {
         }
 
         List<TipoDocumento> opcoes = List.of(TipoDocumento.FATURA, TipoDocumento.FATURA_RECIBO);
-        ChoiceDialog<TipoDocumento> dialog = new ChoiceDialog<>(TipoDocumento.FATURA, opcoes);
-        dialog.setTitle("Converter Encomenda");
-        dialog.setHeaderText("Converter Encomenda " + f.getNumero());
-        dialog.setContentText("Escolha o documento de destino:");
-        
-        Optional<TipoDocumento> result = dialog.showAndWait();
-        result.ifPresent(tipo -> {
-            try {
-                faturaService.converterEncomendaEmFatura(f.getId(), tipo);
-                AlertUtils.showInfoAlert("Sucesso", "Encomenda convertida em " + tipo.getDescricao() + " (rascunho).");
-                refreshAsync();
-            } catch (Exception ex) {
-                AlertUtils.showExceptionAlert("Erro", "Falha ao converter encomenda.", ex);
-            }
-        });
+        ComboBox<TipoDocumento> cmbTipo = new ComboBox<>(javafx.collections.FXCollections.observableArrayList(opcoes));
+        cmbTipo.setValue(TipoDocumento.FATURA);
+        cmbTipo.setMaxWidth(Double.MAX_VALUE);
+        VBox box = new VBox(10, new Label("Escolha o documento de destino para " + f.getNumero() + ":"), cmbTipo);
+        box.setPadding(new Insets(10));
+
+        ao.allon.kubata.faturacao.ui.modal.ModalManager mm = AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showConfirmModal(box, "Converter Encomenda", () -> {
+                TipoDocumento tipo = cmbTipo.getValue();
+                if (tipo == null) return;
+                try {
+                    faturaService.converterEncomendaEmFatura(f.getId(), tipo);
+                    AlertUtils.showInfoAlert("Sucesso", "Encomenda convertida em " + tipo.getDescricao() + " (rascunho).");
+                    refreshAsync();
+                } catch (Exception ex) {
+                    AlertUtils.showExceptionAlert("Erro", "Falha ao converter encomenda.", ex);
+                }
+            }, null);
+        } else {
+            ChoiceDialog<TipoDocumento> dialog = new ChoiceDialog<>(TipoDocumento.FATURA, opcoes);
+            dialog.setTitle("Converter Encomenda");
+            dialog.setHeaderText("Converter Encomenda " + f.getNumero());
+            dialog.setContentText("Escolha o documento de destino:");
+            dialog.showAndWait().ifPresent(tipo -> {
+                try {
+                    faturaService.converterEncomendaEmFatura(f.getId(), tipo);
+                    AlertUtils.showInfoAlert("Sucesso", "Encomenda convertida em " + tipo.getDescricao() + " (rascunho).");
+                    refreshAsync();
+                } catch (Exception ex) {
+                    AlertUtils.showExceptionAlert("Erro", "Falha ao converter encomenda.", ex);
+                }
+            });
+        }
     }
 }

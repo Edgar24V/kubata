@@ -38,8 +38,7 @@ public class CustomerDisplayView extends BorderPane {
     public CustomerDisplayView(String lojaNome) {
         setPadding(new Insets(16));
         getStyleClass().add("customer-display");
-        getStylesheets().add(java.util.Objects.requireNonNull(
-            getClass().getResource("/css/pdv-styles.css")).toExternalForm());
+        ao.allon.kubata.faturacao.ui.util.ThemeManager.applyTheme(this);
 
         idleTitle.setText(lojaNome != null ? lojaNome : "Sua Loja");
         idleTitle.getStyleClass().add(Styles.TITLE_2);

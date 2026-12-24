@@ -5,6 +5,7 @@ import ao.allon.kubata.faturacao.domain.Produto;
 import ao.allon.kubata.faturacao.service.CaixaService;
 import ao.allon.kubata.faturacao.service.ProdutoService;
 import ao.allon.kubata.faturacao.service.SessionManager;
+import ao.allon.kubata.pdvservice.perifericos.PdvBalancaSerialService;
 import ao.allon.kubata.pdvservice.service.PdvCheckoutService;
 import ao.allon.kubata.pdvservice.service.PdvReadinessService;
 import ao.allon.kubata.pdvservice.service.PdvTpaService;
@@ -39,13 +40,15 @@ class PdvFrenteCaixaControllerTest {
     @Mock private PdvImpressaoService impressaoService;
     @Mock private PdvReadinessService readinessService;
     @Mock private PdvTpaService tpaService;
+    @Mock private PdvBalancaSerialService balancaSerialService;
 
     private PdvFrenteCaixaController controller;
 
     @BeforeEach
     void setUp() {
         controller = new PdvFrenteCaixaController(produtoService, postoPdvService, caixaService,
-                pdvCheckoutService, sessionManager, impressaoService, readinessService, tpaService);
+                pdvCheckoutService, sessionManager, impressaoService, readinessService, tpaService,
+                balancaSerialService);
     }
 
     private static Produto produto(Long id, String codigoBarra, BigDecimal preco) {
@@ -263,6 +266,21 @@ class PdvFrenteCaixaControllerTest {
     void definirQuantidadeNulaIgnorada() {
         controller.definirQuantidade(null, 5);
         assertTrue(controller.getCarrinho().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Definir o peso substitui os kg da linha pesável e recalcula o total")
+    void definirPesoSubstituiQuantidadeDecimal() {
+        controller.adicionarProdutoPorPeso(produto(15L, "1515", new BigDecimal("2.00")), new BigDecimal("1.250"));
+        ItemFatura item = controller.getCarrinho().get(0);
+
+        controller.definirPeso(item, new BigDecimal("1.500"));
+        assertEquals(0, new BigDecimal("1.500").compareTo(item.getQuantidadeDecimal()));
+        // 1,5 × 2,00 = 3,00 + 14% IVA = 3,42
+        assertEquals(0, new BigDecimal("3.42").compareTo(item.getTotal()));
+
+        controller.definirPeso(item, BigDecimal.ZERO);
+        assertTrue(controller.getCarrinho().isEmpty(), "peso zero remove a linha");
     }
 
     @Test

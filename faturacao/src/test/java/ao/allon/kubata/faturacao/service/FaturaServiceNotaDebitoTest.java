@@ -16,6 +16,7 @@ import ao.allon.kubata.faturacao.service.agt.JWSDigitalSignatureService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -60,7 +61,7 @@ public class FaturaServiceNotaDebitoTest {
         // Mock default async behavior for AGTElectronicInvoiceService
         when(agtElectronicInvoiceService.submitInvoiceAsync(any())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(new ao.allon.kubata.faturacao.service.agt.dto.AGTResponseDTO()));
 
-        faturaService = new FaturaService(faturaRepository, itemFaturaRepository, produtoService, serieService, agtService, agtElectronicInvoiceService, signatureService, contabilidadeService, planoContaRepository, sessionManager, condicaoPagamentoService);
+        faturaService = new FaturaService(faturaRepository, itemFaturaRepository, produtoService, serieService, agtService, agtElectronicInvoiceService, signatureService, sessionManager, condicaoPagamentoService, mock(ApplicationEventPublisher.class));
     }
 
     @Test
@@ -76,7 +77,12 @@ public class FaturaServiceNotaDebitoTest {
         faturaOriginal.setDataEmissao(LocalDate.now());
         when(faturaRepository.findById(1L)).thenReturn(Optional.of(faturaOriginal));
         Serie serie = new Serie();
+        serie.setTipoDocumento(TipoDocumento.NOTA_DEBITO);
+        serie.setDesignacao("2026");
+        serie.setAno(LocalDate.now().getYear());
+        serie.setAtiva(true);
         when(serieService.findPadrao(TipoDocumento.NOTA_DEBITO)).thenReturn(Optional.of(serie));
+        when(serieService.getProximoNumero(serie)).thenReturn(1L);
         when(faturaRepository.save(ArgumentMatchers.any(Fatura.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ItemFatura it = new ItemFatura();

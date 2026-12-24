@@ -8,6 +8,7 @@ public final class IconUtils {
     public static final int SIZE_SMALL = 14;
     public static final int SIZE_MEDIUM = 16;
     public static final int SIZE_LARGE = 22;
+    public static final int SIZE_XLARGE = 32;
 
     private IconUtils() { }
 

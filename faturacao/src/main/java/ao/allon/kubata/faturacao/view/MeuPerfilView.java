@@ -578,10 +578,6 @@ public class MeuPerfilView extends BorderPane {
         User user = sessionManager.getUserObject();
         if (user == null) return;
 
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("Editar Dados Pessoais");
-        dialog.setHeaderText("Atualize suas informações");
-
         CustomTextField txtNome = new CustomTextField(user.getNome());
         txtNome.setPromptText("Nome completo");
         txtNome.setLeft(IconUtils.icon(Feather.USER, IconUtils.SIZE_SMALL));
@@ -606,16 +602,13 @@ public class MeuPerfilView extends BorderPane {
         );
         content.setPadding(new Insets(10));
 
-        dialog.getDialogPane().setContent(content);
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-
-        dialog.showAndWait().ifPresent(result -> {
-            if (result == ButtonType.OK) {
+        ao.allon.kubata.faturacao.ui.modal.ModalManager mm = AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showConfirmModal(content, "Editar Dados Pessoais", () -> {
                 user.setNome(txtNome.getText());
                 user.setEmail(txtEmail.getText());
                 user.setTelefone(txtTelefone.getText().isBlank() ? null : txtTelefone.getText());
                 user.setNif(txtNif.getText().isBlank() ? null : txtNif.getText());
-                
                 try {
                     userRepository.save(user);
                     AlertUtils.showInfoAlert("Sucesso", "Dados atualizados com sucesso!");
@@ -623,17 +616,13 @@ public class MeuPerfilView extends BorderPane {
                 } catch (Exception e) {
                     AlertUtils.showExceptionAlert("Erro", "Erro ao atualizar dados", e);
                 }
-            }
-        });
+            }, null);
+        }
     }
 
     private void showAlterarSenhaDialog() {
         User user = sessionManager.getUserObject();
         if (user == null) return;
-
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("Alterar Senha");
-        dialog.setHeaderText("Digite a nova senha");
 
         PasswordField txtSenhaAtual = new PasswordField();
         txtSenhaAtual.setPromptText("Senha atual");
@@ -651,11 +640,9 @@ public class MeuPerfilView extends BorderPane {
         );
         content.setPadding(new Insets(10));
 
-        dialog.getDialogPane().setContent(content);
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-
-        dialog.showAndWait().ifPresent(result -> {
-            if (result == ButtonType.OK) {
+        ao.allon.kubata.faturacao.ui.modal.ModalManager mm = AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showConfirmModal(content, "Alterar Senha", () -> {
                 String senhaAtual = txtSenhaAtual.getText();
                 String novaSenha = txtNovaSenha.getText();
                 String confirmar = txtConfirmar.getText();
@@ -664,18 +651,14 @@ public class MeuPerfilView extends BorderPane {
                     AlertUtils.showErrorAlert("Erro", "Todos os campos são obrigatórios.");
                     return;
                 }
-
                 if (!novaSenha.equals(confirmar)) {
                     AlertUtils.showErrorAlert("Erro", "As senhas não coincidem.");
                     return;
                 }
-
                 if (novaSenha.length() < 8) {
                     AlertUtils.showErrorAlert("Erro", "A nova senha deve ter pelo menos 8 caracteres, com maiúsculas, minúsculas e números.");
                     return;
                 }
-
-                // Verificar senha atual
                 try {
                     if (!passwordEncoder.matches(senhaAtual, user.getPassword())) {
                         AlertUtils.showErrorAlert("Erro", "Senha atual incorreta.");
@@ -685,15 +668,14 @@ public class MeuPerfilView extends BorderPane {
                     AlertUtils.showExceptionAlert("Erro", "Erro ao verificar senha atual", e);
                     return;
                 }
-
                 try {
                     passwordChangeService.changeOwnPassword(user.getId(), senhaAtual, novaSenha);
                     AlertUtils.showInfoAlert("Sucesso", "Senha alterada com sucesso!");
                 } catch (Exception e) {
                     AlertUtils.showExceptionAlert("Erro", "Erro ao alterar senha", e);
                 }
-            }
-        });
+            }, null);
+        }
     }
 
     // Classes auxiliares para mapeamento de informações

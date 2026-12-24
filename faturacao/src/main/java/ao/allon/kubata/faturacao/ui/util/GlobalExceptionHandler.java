@@ -62,35 +62,8 @@ public class GlobalExceptionHandler {
             return;
         }
 
-        // Caso contrário, mostra o diálogo de erro fatal com detalhes técnicos ocultos por padrão
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle("Erro Inesperado");
-        alert.setHeaderText("Ocorreu um erro inesperado no sistema.");
-        alert.setContentText("Por favor, contate o suporte técnico se o problema persistir.");
-
-        // Criar seção expansível para o stacktrace
-        StringWriter sw = new StringWriter();
-        PrintWriter pw = new PrintWriter(sw);
-        throwable.printStackTrace(pw);
-        String exceptionText = sw.toString();
-
-        Label label = new Label("Detalhes do erro:");
-
-        TextArea textArea = new TextArea(exceptionText);
-        textArea.setEditable(false);
-        textArea.setWrapText(true);
-
-        textArea.setMaxWidth(Double.MAX_VALUE);
-        textArea.setMaxHeight(Double.MAX_VALUE);
-        GridPane.setVgrow(textArea, Priority.ALWAYS);
-        GridPane.setHgrow(textArea, Priority.ALWAYS);
-
-        GridPane expContent = new GridPane();
-        expContent.setMaxWidth(Double.MAX_VALUE);
-        expContent.add(label, 0, 0);
-        expContent.add(textArea, 0, 1);
-
-        alert.getDialogPane().setExpandableContent(expContent);
-        alert.showAndWait();
+        // Caso contrário, mostra o diálogo de erro fatal através do ModalManager (AlertUtils)
+        AlertUtils.showException("Erro Inesperado", "Ocorreu um erro inesperado no sistema.",
+                throwable instanceof Exception ex ? ex : new Exception(throwable));
     }
 }

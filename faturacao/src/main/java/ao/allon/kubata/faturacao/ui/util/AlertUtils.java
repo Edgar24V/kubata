@@ -1,5 +1,6 @@
 package ao.allon.kubata.faturacao.ui.util;
 
+import ao.allon.kubata.faturacao.ui.modal.ModalManager;
 import ao.allon.kubata.faturacao.ui.modal.ModalService;
 import atlantafx.base.theme.Styles;
 import javafx.application.Platform;
@@ -24,6 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class AlertUtils {
 
     private static final AtomicReference<ModalService> MODAL_SERVICE = new AtomicReference<>();
+    private static final AtomicReference<ModalManager> MODAL_MANAGER = new AtomicReference<>();
 
     private AlertUtils() {
         throw new UnsupportedOperationException("Utility class");
@@ -31,6 +33,18 @@ public final class AlertUtils {
 
     public static void initialize(ModalService modalService) {
         MODAL_SERVICE.set(modalService);
+    }
+
+    public static void initialize(ModalManager modalManager) {
+        MODAL_MANAGER.set(modalManager);
+    }
+
+    public static ModalManager getModalManager() {
+        return MODAL_MANAGER.get();
+    }
+
+    private static ModalManager modalManagerOrNull() {
+        return MODAL_MANAGER.get();
     }
 
     private static ModalService getModalServiceOrThrow() {
@@ -85,30 +99,69 @@ public final class AlertUtils {
     }
 
     public static void showSuccess(String title, String message) {
-        Platform.runLater(() -> getModalServiceOrThrow().create()
-                .title(title)
-                .content(buildMessageContent(icon(Feather.CHECK_CIRCLE, Styles.SUCCESS), null, message, null))
-                .autoSize()
-                .withCloseButton()
-                .buildAndShow());
+        Platform.runLater(() -> {
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.success(title, message);
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title(title)
+                    .content(buildMessageContent(icon(Feather.CHECK_CIRCLE, Styles.SUCCESS), null, message, null))
+                    .autoSize()
+                    .withCloseButton()
+                    .buildAndShow();
+        });
     }
 
     public static void showError(String title, String message) {
-        Platform.runLater(() -> getModalServiceOrThrow().create()
-                .title(title)
-                .content(buildMessageContent(icon(Feather.X_CIRCLE, Styles.DANGER), "Erro Encontrado", message, null))
-                .autoSize()
-                .withCloseButton()
-                .buildAndShow());
+        Platform.runLater(() -> {
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showErrorModal(title, message);
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title(title)
+                    .content(buildMessageContent(icon(Feather.X_CIRCLE, Styles.DANGER), "Erro Encontrado", message, null))
+                    .autoSize()
+                    .withCloseButton()
+                    .buildAndShow();
+        });
     }
     
     public static void showWarning(String title, String message) {
-        Platform.runLater(() -> getModalServiceOrThrow().create()
-                .title(title)
-                .content(buildMessageContent(icon(Feather.ALERT_TRIANGLE, Styles.WARNING), "Atenção", message, null))
-                .autoSize()
-                .withCloseButton()
-                .buildAndShow());
+        Platform.runLater(() -> {
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.warning(title, message);
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title(title)
+                    .content(buildMessageContent(icon(Feather.ALERT_TRIANGLE, Styles.WARNING), "Atenção", message, null))
+                    .autoSize()
+                    .withCloseButton()
+                    .buildAndShow();
+        });
+    }
+
+    /** Versão assíncrona baseada em callback (sem deadlock na thread JavaFX). */
+    public static void showConfirm(String title, String message, Runnable onConfirm) {
+        Platform.runLater(() -> {
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showConfirm(title, message, onConfirm);
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title(title)
+                    .content(buildMessageContent(icon(Feather.HELP_CIRCLE, Styles.ACCENT), "Confirmação", message, null))
+                    .autoSize()
+                    .withCustomButton("Sim", onConfirm != null ? onConfirm : () -> {}, Styles.SUCCESS)
+                    .withCancelButton("Não", () -> {})
+                    .buildAndShow();
+        });
     }
 
     public static boolean showConfirmation(String title, String message) {
@@ -136,7 +189,14 @@ public final class AlertUtils {
     }
 
     public static void showInfoAlert(String title, String message) {
-        showSuccess(title, message);
+        Platform.runLater(() -> {
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.info(title, message);
+                return;
+            }
+            showSuccess(title, message);
+        });
     }
 
     public static void showErrorAlert(String title, String message) {
@@ -197,9 +257,80 @@ public final class AlertUtils {
             VBox extra = new VBox(10, new Label("Detalhes do erro:"), sp, btnCopy);
             extra.setPadding(new Insets(10, 0, 0, 0));
 
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showModal(
+                        buildMessageContent(icon(Feather.X_CIRCLE, Styles.DANGER), header, "Ocorreu um erro inesperado.", extra),
+                        new ModalManager.ModalConfig()
+                                .title(title)
+                                .icon(Feather.X_CIRCLE)
+                                .tone(ModalManager.ModalTone.DANGER)
+                                .size(760, 480)
+                                .singleButton("Fechar")
+                );
+                return;
+            }
+
             getModalServiceOrThrow().create()
                     .title(title)
                     .content(buildMessageContent(icon(Feather.X_CIRCLE, Styles.DANGER), header, "Ocorreu um erro inesperado.", extra))
+                    .dynamicSize()
+                    .withCloseButton()
+                    .buildAndShow();
+        });
+    }
+
+    /** Mostra um diálogo informativo modal e encerra a aplicação quando o utilizador fechar. */
+    public static void showModalMessageAndExit(String header, String message) {
+        Platform.runLater(() -> {
+            Runnable exitAction = () -> {
+                Platform.exit();
+                System.exit(0);
+            };
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showModal(
+                        buildMessageContent(icon(Feather.CHECK_CIRCLE, Styles.SUCCESS), header, message, null),
+                        new ModalManager.ModalConfig()
+                                .title("Sucesso")
+                                .icon(Feather.CHECK_CIRCLE)
+                                .tone(ModalManager.ModalTone.SUCCESS)
+                                .autoSize()
+                                .closeOnEscape(false)
+                                .closeOnOverlayClick(false)
+                                .singleButton("Fechar e reiniciar")
+                                .onConfirm(exitAction)
+                );
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title("Sucesso")
+                    .content(buildMessageContent(icon(Feather.CHECK_CIRCLE, Styles.SUCCESS), header, message, null))
+                    .autoSize()
+                    .withCustomButton("Fechar e reiniciar", exitAction, Styles.SUCCESS)
+                    .buildAndShow();
+        });
+    }
+
+    /** Abre um conteúdo arbitrário dentro do {@link ModalManager} unificado. */
+    public static void showModalContent(String title, String subtitle, Node content, int width, int height) {
+        Platform.runLater(() -> {
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showModal(
+                        content,
+                        new ModalManager.ModalConfig()
+                                .title(title)
+                                .subtitle(subtitle)
+                                .size(width, height)
+                                .scrollable(true)
+                                .singleButton("Fechar")
+                );
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title(title)
+                    .content(content)
                     .dynamicSize()
                     .withCloseButton()
                     .buildAndShow();
@@ -225,6 +356,20 @@ public final class AlertUtils {
 
             VBox extra = new VBox(10, btnCopy);
             extra.setPadding(new Insets(10, 0, 0, 0));
+
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showModal(
+                        buildMessageContent(icon(Feather.X_CIRCLE, Styles.DANGER), "Erro", message, extra),
+                        new ModalManager.ModalConfig()
+                                .title(title)
+                                .icon(Feather.X_CIRCLE)
+                                .tone(ModalManager.ModalTone.DANGER)
+                                .autoSize()
+                                .singleButton("Fechar")
+                );
+                return;
+            }
 
             getModalServiceOrThrow().create()
                     .title(title)

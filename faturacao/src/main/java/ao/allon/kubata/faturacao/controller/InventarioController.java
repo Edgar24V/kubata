@@ -356,7 +356,9 @@ public class InventarioController {
             
             Stage stage = new Stage();
             stage.setTitle("Gestão de Categorias");
-            stage.setScene(new Scene(root, 600, 400));
+            Scene scene = new Scene(root, 600, 400);
+            ao.allon.kubata.faturacao.ui.util.ThemeManager.applySceneTheme(scene);
+            stage.setScene(scene);
             stage.initModality(Modality.APPLICATION_MODAL);
             stage.showAndWait();
             

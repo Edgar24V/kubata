@@ -1,20 +1,19 @@
 package ao.allon.kubata.faturacao.service;
 
+import ao.allon.kubata.core.events.DespesaPagaEvent;
 import ao.allon.kubata.faturacao.domain.Despesa;
 import ao.allon.kubata.core.domain.Fornecedor;
-import ao.allon.kubata.core.domain.PlanoConta;
-import ao.allon.kubata.core.repository.PlanoContaRepository;
-import ao.allon.kubata.core.service.ContabilidadeService;
 import ao.allon.kubata.faturacao.domain.StatusDespesa;
 import ao.allon.kubata.faturacao.repository.DespesaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,11 +25,7 @@ class DespesaServiceTest {
     @Mock
     private DespesaRepository despesaRepository;
     @Mock
-    private ContaBancariaService contaBancariaService;
-    @Mock
-    private ContabilidadeService contabilidadeService;
-    @Mock
-    private PlanoContaRepository planoContaRepository;
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private DespesaService despesaService;
@@ -41,7 +36,7 @@ class DespesaServiceTest {
     }
 
     @Test
-    void registrarPagamento_DeveLancarNaContabilidade() {
+    void registrarPagamento_DevePublicarDespesaPagaEvent() {
         // Dados
         Long despesaId = 1L;
         BigDecimal valor = new BigDecimal("100.00");
@@ -50,37 +45,30 @@ class DespesaServiceTest {
         despesa.setValor(new BigDecimal("100.00"));
         despesa.setStatus(StatusDespesa.ABERTA);
         despesa.setDescricao("Teste Despesa");
-        
+
         Fornecedor fornecedor = new Fornecedor();
+        fornecedor.setId(7L);
         fornecedor.setNome("Fornecedor Teste");
         despesa.setFornecedor(fornecedor);
-
-        PlanoConta contaFornecedor = new PlanoConta();
-        contaFornecedor.setCodigo("32.1");
-        PlanoConta contaCaixa = new PlanoConta();
-        contaCaixa.setCodigo("45.1");
 
         // Mocks
         when(despesaRepository.findById(despesaId)).thenReturn(Optional.of(despesa));
         when(despesaRepository.save(any(Despesa.class))).thenAnswer(i -> i.getArguments()[0]);
-        when(planoContaRepository.findByCodigo("32.1")).thenReturn(Optional.of(contaFornecedor));
-        when(planoContaRepository.findByCodigo("45.1")).thenReturn(Optional.of(contaCaixa));
 
         // Ação
         Despesa resultado = despesaService.registrarPagamento(despesaId, valor, "REF123", "Obs", 10L);
 
-        // Verificação
+        // Verificação: o serviço publica o evento de domínio em vez de chamar
+        // diretamente a Tesouraria/Contabilidade.
         assertEquals(StatusDespesa.PAGA, resultado.getStatus());
-        verify(contaBancariaService).registrarDebito(eq(10L), eq(valor), anyString(), anyString(), anyString());
-        verify(contabilidadeService).lancar(
-            any(LocalDate.class),
-            eq(contaFornecedor),
-            eq(contaCaixa),
-            eq(valor),
-            contains("Pagamento Despesa"),
-            any(),
-            any(),
-            any()
-        );
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        DespesaPagaEvent event = (DespesaPagaEvent) captor.getValue();
+        assertEquals(despesaId, event.despesaId());
+        assertEquals(valor, event.valor());
+        assertEquals(7L, event.fornecedorId());
+        assertEquals(10L, event.contaBancariaId());
+        assertEquals("REF123", event.referencia());
     }
 }

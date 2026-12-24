@@ -1,6 +1,8 @@
 package ao.allon.kubata.rh.controller;
 
 import ao.allon.kubata.core.domain.User;
+import ao.allon.kubata.core.license.AntiRollbackRelogio;
+import ao.allon.kubata.core.license.ModuloLicencaService;
 import ao.allon.kubata.core.service.AuthService;
 import ao.allon.kubata.core.service.MaintenanceModeService;
 import ao.allon.kubata.core.service.PasswordChangeService;
@@ -77,6 +79,12 @@ public class MainController extends StackPane {
 
     @Autowired
     private MaintenanceModeService maintenanceModeService;
+
+    @Autowired(required = false)
+    private AntiRollbackRelogio antiRollbackRelogio;
+
+    @Autowired(required = false)
+    private ModuloLicencaService moduloLicencaService;
 
     /** Bilhete emitido pelo Kubata Administrator quando a aplicação é lançada a partir do hub. */
     @org.springframework.beans.factory.annotation.Value("${kubata-launch-ticket:}")
@@ -202,6 +210,24 @@ public class MainController extends StackPane {
     }
 
     private void handleLoginSuccess(User user) {
+        if (antiRollbackRelogio != null) {
+            AntiRollbackRelogio.Resultado relogio = antiRollbackRelogio.verificarERegistar(java.time.LocalDate.now());
+            if (relogio.relogioRecuado()) {
+                new Alert(Alert.AlertType.WARNING,
+                        relogio.mensagem() + "\nVerifique a data e hora do sistema para continuar.")
+                        .showAndWait();
+                switchToLogin();
+                return;
+            }
+        }
+        if (moduloLicencaService != null && !moduloLicencaService.isAtivo("RH")) {
+            new Alert(Alert.AlertType.WARNING,
+                    "Esta instalação não está licenciada para o módulo de Recursos Humanos (RH).\n"
+                            + "Solicite ao fornecedor do Kubata a activação da edição Professional ou uma licença com o módulo RH.")
+                    .showAndWait();
+            switchToLogin();
+            return;
+        }
         sessionManager.login(user);
         closeLoginStage();
         enterMain();

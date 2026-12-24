@@ -615,13 +615,7 @@ public class JasperViewerPane extends BorderPane {
     }
     
     private void mostrarErro(String titulo, String mensagem) {
-        Platform.runLater(() -> {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle(titulo);
-            alert.setHeaderText(null);
-            alert.setContentText(mensagem);
-            alert.showAndWait();
-        });
+        ao.allon.kubata.faturacao.ui.util.AlertUtils.showError(titulo, mensagem);
     }
     
     private void imprimirRelatorio() {

@@ -1,6 +1,8 @@
 package ao.allon.kubata.pdvui;
 
 import ao.allon.kubata.core.domain.User;
+import ao.allon.kubata.core.license.AntiRollbackRelogio;
+import ao.allon.kubata.core.license.ModuloLicencaService;
 import ao.allon.kubata.core.service.AuthService;
 import ao.allon.kubata.core.service.MaintenanceModeService;
 import ao.allon.kubata.core.service.PasswordChangeService;
@@ -44,6 +46,7 @@ public class PdvJavaFxApplication extends Application {
     @Override
     public void start(Stage primaryStage) {
         this.stage = primaryStage;
+        ao.allon.kubata.core.ui.util.KubataBrand.applyWindowIcons(stage);
         PdvThemeManager.setupCustomTitleBar(stage);
         stage.setTitle("Kubata PDV");
         switchToLogin();
@@ -84,6 +87,28 @@ public class PdvJavaFxApplication extends Application {
             new Alert(Alert.AlertType.WARNING,
                     "O utilizador não tem permissão para abrir o PDV (PDV_ABRIR_CAIXA).")
                     .showAndWait();
+            switchToLogin();
+            return;
+        }
+
+        AntiRollbackRelogio antiRollback = context.getBean(AntiRollbackRelogio.class);
+        AntiRollbackRelogio.Resultado relogio = antiRollback.verificarERegistar(java.time.LocalDate.now());
+        if (relogio.relogioRecuado()) {
+            new Alert(Alert.AlertType.WARNING,
+                    relogio.mensagem() + "\nVerifique a data e hora do sistema para continuar.")
+                    .showAndWait();
+            sessionManager.logout();
+            switchToLogin();
+            return;
+        }
+
+        ModuloLicencaService licencaService = context.getBean(ModuloLicencaService.class);
+        if (!licencaService.isAtivo("POS") || !licencaService.isAtivo("VENDAS")) {
+            new Alert(Alert.AlertType.WARNING,
+                    "Esta instalação não está licenciada para o módulo PDV / Vendas.\n"
+                            + "Solicite ao fornecedor do Kubata a activação da edição POS ou Professional.")
+                    .showAndWait();
+            sessionManager.logout();
             switchToLogin();
             return;
         }

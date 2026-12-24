@@ -16,6 +16,7 @@ import ao.allon.kubata.faturacao.service.agt.JWSDigitalSignatureService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,6 +24,9 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class NotaCreditoIntegrationTest {
@@ -59,7 +63,7 @@ class NotaCreditoIntegrationTest {
         // Mock default async behavior for AGTElectronicInvoiceService
         when(agtElectronicInvoiceService.submitInvoiceAsync(any())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(new ao.allon.kubata.faturacao.service.agt.dto.AGTResponseDTO()));
 
-        faturaService = new FaturaService(faturaRepository, itemFaturaRepository, produtoService, serieService, agtService, agtElectronicInvoiceService, signatureService, contabilidadeService, planoContaRepository, sessionManager, condicaoPagamentoService);
+        faturaService = new FaturaService(faturaRepository, itemFaturaRepository, produtoService, serieService, agtService, agtElectronicInvoiceService, signatureService, sessionManager, condicaoPagamentoService, Mockito.mock(ApplicationEventPublisher.class));
     }
 
     @Test
@@ -77,6 +81,8 @@ class NotaCreditoIntegrationTest {
         item.setDescricao("Serviço");
         item.setQuantidade(1);
         item.setPrecoUnitario(new BigDecimal("1000.00"));
+        item.setPercentualIva(BigDecimal.ZERO);
+        item.setCodigoIsencao("M00");
         faturaOriginal.addItem(item);
         
         // Mock Serie NC
@@ -108,7 +114,7 @@ class NotaCreditoIntegrationTest {
         assertEquals("Serviço", nc.getItens().get(0).getDescricao());
         
         // Verifica se houve entrada de estoque (já que é devolução/crédito)
-        verify(produtoService, times(0)).registarSaida(any(), any(), any()); // Não deve sair
+        verify(produtoService, times(0)).registarSaida(anyLong(), anyInt(), anyString()); // Não deve sair
         // Nota: O teste unitário de FaturaService.processarEmissao chama registarEntrada para NC
         // Como processarEmissao é privado e chamado internamente, verificamos o efeito colateral se possível
         // Mas como produto é null no item mockado acima, não chama. Se adicionarmos produto:

@@ -23,8 +23,7 @@ public class ModalService {
 
     void show(CustomModal modal) {
         if (!rootPane.getChildren().contains(modal)) {
-            String css = Objects.requireNonNull(getClass().getResource("custom-modal.css")).toExternalForm();
-            modal.getStylesheets().add(css);
+            ao.allon.kubata.faturacao.ui.util.ThemeManager.applyTheme(modal);
             rootPane.getChildren().add(modal);
         }
         modal.show();

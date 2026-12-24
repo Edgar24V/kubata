@@ -397,6 +397,29 @@ public class PostosPdvView extends VBox {
             impressoraCombo.setValue(existing.impressora());
         }
 
+        // --- Periféricos: TPA (terminal de cartão / PIN pad) ---
+        ComboBox<String> tpaModoCombo = new ComboBox<>();
+        tpaModoCombo.getItems().setAll("SIMULADO", "SERIAL", "TCP", "MANUAL");
+        tpaModoCombo.setValue(existing != null && existing.tpaModo() != null ? existing.tpaModo() : "SIMULADO");
+        tpaModoCombo.setMaxWidth(Double.MAX_VALUE);
+        TextField tpaPortaField = field("Ex.: COM3", existing != null ? existing.tpaPorta() : null);
+        TextField tpaBaudField = field("9600", existing != null && existing.tpaBaud() != null
+                ? String.valueOf(existing.tpaBaud()) : "9600");
+        TextField tpaHostField = field("Ex.: 192.168.0.50", existing != null ? existing.tpaHost() : null);
+        TextField tpaPortaTcpField = field("9100", existing != null && existing.tpaPortaTcp() != null
+                ? String.valueOf(existing.tpaPortaTcp()) : "9100");
+        TextField tpaTimeoutField = field("15000", existing != null && existing.tpaTimeoutMs() != null
+                ? String.valueOf(existing.tpaTimeoutMs()) : "15000");
+
+        // --- Periféricos: balança ---
+        ComboBox<String> balancaModoCombo = new ComboBox<>();
+        balancaModoCombo.getItems().setAll("OFF", "SERIAL");
+        balancaModoCombo.setValue(existing != null && existing.balancaModo() != null ? existing.balancaModo() : "OFF");
+        balancaModoCombo.setMaxWidth(Double.MAX_VALUE);
+        TextField balancaPortaField = field("Ex.: COM4", existing != null ? existing.balancaPorta() : null);
+        TextField balancaBaudField = field("9600", existing != null && existing.balancaBaud() != null
+                ? String.valueOf(existing.balancaBaud()) : "9600");
+
         TextField descontoMax = field("Ex.: 10.00 (vazio = padrão)",
                 existing != null && existing.descontoMaxPercentual() != null
                         ? existing.descontoMaxPercentual().toPlainString() : "10.00");
@@ -436,6 +459,17 @@ public class PostosPdvView extends VBox {
                         new Row("Ruptura de Stock:", rupturaCombo),
                         new Row("Impressora (80mm):", impressoraCombo),
                         new Row("Observações:", observacoes)
+                )),
+                new Tab("5. Periféricos", gridOf(
+                        new Row("TPA — Modo:", tpaModoCombo),
+                        new Row("TPA — Porta série:", tpaPortaField),
+                        new Row("TPA — Baud:", tpaBaudField),
+                        new Row("TPA — Host (TCP):", tpaHostField),
+                        new Row("TPA — Porta TCP:", tpaPortaTcpField),
+                        new Row("TPA — Timeout (ms):", tpaTimeoutField),
+                        new Row("Balança — Modo:", balancaModoCombo),
+                        new Row("Balança — Porta série:", balancaPortaField),
+                        new Row("Balança — Baud:", balancaBaudField)
                 ))
         );
 
@@ -464,6 +498,9 @@ public class PostosPdvView extends VBox {
                             clienteCombo.getValue(), moedaCombo.getValue(),
                             caixaNome.getText(), formasStr, rupturaCombo.getValue(),
                             impressoraCombo.getEditor().getText(),
+                            tpaModoCombo.getValue(), tpaPortaField.getText(), tpaBaudField.getText(),
+                            tpaHostField.getText(), tpaPortaTcpField.getText(), tpaTimeoutField.getText(),
+                            balancaModoCombo.getValue(), balancaPortaField.getText(), balancaBaudField.getText(),
                             descontoMax.getText(),
                             "IGNORAR".equalsIgnoreCase(rupturaCombo.getValue()),
                             observacoes.getText(),
@@ -496,7 +533,11 @@ public class PostosPdvView extends VBox {
                            LookupItem armazem, LookupItem serie,
                            LookupItem cliente, String moeda,
                            String caixaNome, String formasPagamento, String rupturaModo,
-                           String impressora, String descontoTxt, boolean permitirStockNeg,
+                           String impressora,
+                           String tpaModo, String tpaPorta, String tpaBaudTxt,
+                           String tpaHost, String tpaPortaTcpTxt, String tpaTimeoutTxt,
+                           String balancaModo, String balancaPorta, String balancaBaudTxt,
+                           String descontoTxt, boolean permitirStockNeg,
                            String obs, boolean active) {
         BigDecimal desconto = null;
         if (descontoTxt != null && !descontoTxt.isBlank()) {
@@ -524,7 +565,11 @@ public class PostosPdvView extends VBox {
                 cliente != null ? cliente.id() : null,
                 cliente != null ? cliente.label() : null,
                 moeda, caixaNome, formasPagamento, rupturaModo,
-                impressora, desconto, permitirStockNeg, obs, active
+                impressora,
+                tpaModo, tpaPorta, parseIntOrNull(tpaBaudTxt),
+                tpaHost, parseIntOrNull(tpaPortaTcpTxt), parseIntOrNull(tpaTimeoutTxt),
+                balancaModo, balancaPorta, parseIntOrNull(balancaBaudTxt),
+                desconto, permitirStockNeg, obs, active
         );
 
         try {
@@ -595,6 +640,15 @@ public class PostosPdvView extends VBox {
 
     private String nz(String s) {
         return s == null || s.isBlank() ? "—" : s;
+    }
+
+    private Integer parseIntOrNull(String s) {
+        if (s == null || s.isBlank()) return null;
+        try {
+            return Integer.valueOf(s.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private boolean contains(String text, String lowerTerm) {

@@ -48,6 +48,7 @@ public class JavaFxApplication extends Application {
 
     @Override
     public void start(Stage stage) {
+        ao.allon.kubata.core.ui.util.KubataBrand.applyWindowIcons(stage);
         // Aguardar splash screen terminar antes de mostrar main stage
         if (splashScreen != null && splashScreen.isShowing()) {
             splashScreen.setOnComplete(v -> {

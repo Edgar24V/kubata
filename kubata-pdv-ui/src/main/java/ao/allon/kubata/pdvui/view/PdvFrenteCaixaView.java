@@ -74,6 +74,7 @@ public class PdvFrenteCaixaView {
     private TextField quantidadeField;
     private Button receberButton;
     private Label mensagemLabel;
+    private Label balancaStatusLabel;
 
     public PdvFrenteCaixaView(PdvFrenteCaixaController controller,
                               PdvModalManager modalManager,
@@ -165,6 +166,9 @@ public class PdvFrenteCaixaView {
         bar.setAlignment(Pos.CENTER_LEFT);
         bar.setPadding(new Insets(6, 12, 6, 12));
 
+        balancaStatusLabel = new Label("Balança: —");
+        balancaStatusLabel.getStyleClass().add("text-muted");
+
         bar.getChildren().addAll(
                 actionButton("Abertura", "Abrir caixa / iniciar turno com fundo de maneio", Feather.UNLOCK, this::abrirCaixa),
                 actionButton("Sangria", "Retirada de numerário do caixa", Feather.ARROW_UP_RIGHT, () -> movimentoCaixa(true)),
@@ -172,6 +176,8 @@ public class PdvFrenteCaixaView {
                 actionButton("Abrir Gaveta", "Abertura manual auditada (F4)", Feather.ARCHIVE, this::abrirGaveta),
                 new Separator(Orientation.VERTICAL),
                 actionButton("Balança", "Pesagem de artigo a granel (F7)", Feather.SLIDERS, this::balanca),
+                actionButton("Capturar Peso", "Aplicar a leitura da balança série ao artigo a granel", Feather.ARROW_DOWN, this::capturarPesoBalanca),
+                balancaStatusLabel,
                 actionButton("2ª Via", "Reimpressão de talão / PDF (F8)", Feather.PRINTER, this::reimprimir2aVia),
                 actionButton("Estornar", "Emitir Nota de Crédito (devolução)", Feather.ROTATE_CCW, this::estornar),
                 new Separator(Orientation.VERTICAL),
@@ -664,7 +670,10 @@ public class PdvFrenteCaixaView {
         });
         postoCombo.setPromptText("Posto PDV");
         postoCombo.setPrefWidth(170);
-        postoCombo.getSelectionModel().selectedItemProperty().addListener((o, a, b) -> controller.setPostoSelecionado(b));
+        postoCombo.getSelectionModel().selectedItemProperty().addListener((o, a, b) -> {
+            controller.setPostoSelecionado(b);
+            atualizarEstadoBalanca();
+        });
 
         operadorLabel = new Label("Operador: —");
         mensagemLabel = new Label("Pronto.");
@@ -1067,6 +1076,50 @@ public class PdvFrenteCaixaView {
 
     // ---------- Periféricos: balança e TPA ----------
 
+    /** Actualiza o indicador de estado da balança série na barra de acções. */
+    private void atualizarEstadoBalanca() {
+        if (balancaStatusLabel == null) return;
+        balancaStatusLabel.setText(controller.balancaSerialLigada()
+                ? "Balança: ligada" : "Balança: —");
+    }
+
+    /**
+     * Aplica a leitura actual da balança série: se houver uma linha pesável
+     * seleccionada no carrinho, define-lhe o peso; caso contrário, resolve o
+     * artigo a granel pelo código/PLU (campo de pesquisa ou catálogo).
+     */
+    private void capturarPesoBalanca() {
+        if (!controller.balancaSerialLigada()) {
+            mensagem("Balança série não está ligada neste posto.");
+            return;
+        }
+        Optional<BigDecimal> leitura = controller.lerPesoBalanca();
+        if (leitura.isEmpty() || leitura.get().signum() <= 0) {
+            mensagem("Sem leitura de peso válida da balança.");
+            return;
+        }
+        BigDecimal peso = leitura.get();
+        ItemFatura sel = carrinhoTable.getSelectionModel().getSelectedItem();
+        if (sel != null && sel.getQuantidadeDecimal() != null) {
+            controller.definirPeso(sel, peso);
+            carrinhoTable.refresh();
+            atualizarTotais();
+            mensagem("Peso aplicado a " + sel.getDescricao() + ": " + fmtPeso(peso) + " kg");
+            return;
+        }
+        Produto p = controller.procurarPorCodigoOuBarra(pesquisaField != null ? pesquisaField.getText() : null);
+        if (p == null) {
+            p = produtoList.getSelectionModel().getSelectedItem();
+        }
+        if (p == null) {
+            mensagem("Seleccione um artigo a granel (carrinho ou catálogo) e volte a capturar o peso.");
+            return;
+        }
+        adicionarPesadoAoCarrinho(p, peso);
+        mensagem("Adicionado (balança): " + p.getNome() + " — " + fmtPeso(peso) + " kg");
+        if (pesquisaField != null) pesquisaField.clear();
+    }
+
     private void balanca() {
         TextField codigo = campo("Código / PLU do artigo a granel");
         if (pesquisaField != null && !pesquisaField.getText().isBlank()) {
@@ -1175,6 +1228,10 @@ public class PdvFrenteCaixaView {
             postoCombo.getSelectionModel().select(0);
         }
         refreshCaixaStatus();
+        atualizarEstadoBalanca();
+
+        controller.onPesoBalanca(peso -> Platform.runLater(() ->
+                balancaStatusLabel.setText("Balança: " + fmtPeso(peso) + " kg")));
 
         controller.getCarrinho().addListener((ListChangeListener<ItemFatura>) c -> sincronizarCarrinho());
         controller.versaoCarrinhoProperty().addListener((o, a, b) -> sincronizarCarrinho());

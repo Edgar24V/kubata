@@ -1,15 +1,13 @@
 package ao.allon.kubata.faturacao.service;
 
-import ao.allon.kubata.core.domain.PlanoConta;
-import ao.allon.kubata.core.repository.PlanoContaRepository;
-import ao.allon.kubata.core.service.ContabilidadeService;
+import ao.allon.kubata.core.events.RecebimentoRegistadoEvent;
 import ao.allon.kubata.faturacao.domain.Fatura;
 import ao.allon.kubata.faturacao.domain.Recibo;
 import ao.allon.kubata.faturacao.domain.ReciboAlocacao;
-import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
 import ao.allon.kubata.faturacao.repository.ReciboAlocacaoRepository;
 import ao.allon.kubata.faturacao.repository.ReciboRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,19 +24,16 @@ public class ReciboService {
     private final ReciboRepository reciboRepository;
     private final ReciboAlocacaoRepository reciboAlocacaoRepository;
     private final FaturaRepository faturaRepository;
-    private final ContabilidadeService contabilidadeService;
-    private final PlanoContaRepository planoContaRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public ReciboService(ReciboRepository reciboRepository,
                          ReciboAlocacaoRepository reciboAlocacaoRepository,
                          FaturaRepository faturaRepository,
-                         ContabilidadeService contabilidadeService,
-                         PlanoContaRepository planoContaRepository) {
+                         ApplicationEventPublisher eventPublisher) {
         this.reciboRepository = reciboRepository;
         this.reciboAlocacaoRepository = reciboAlocacaoRepository;
         this.faturaRepository = faturaRepository;
-        this.contabilidadeService = contabilidadeService;
-        this.planoContaRepository = planoContaRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public static class AlocacaoItem {
@@ -120,31 +115,18 @@ public class ReciboService {
         }
         reciboAlocacaoRepository.saveAll(linhas);
 
-        try {
-            lancarNaContabilidade(salvo);
-        } catch (Exception e) {
-            System.err.println("Erro ao lançar recibo na contabilidade: " + e.getMessage());
-        }
+        // Publica o evento de domínio. Os módulos de Tesouraria e Contabilidade
+        // reagem através dos respetivos listeners, dentro da mesma transação:
+        // qualquer falha reverte o registo do recibo integralmente.
+        eventPublisher.publishEvent(new RecebimentoRegistadoEvent(
+                salvo.getId(),
+                salvo.getNumero(),
+                principal.getCliente() != null ? principal.getCliente().getId() : null,
+                salvo.getValor(),
+                salvo.getMetodoPagamento() != null ? salvo.getMetodoPagamento().name() : null,
+                salvo.getDataRecebimento()
+        ));
         return salvo;
-    }
-
-    private void lancarNaContabilidade(Recibo recibo) {
-        PlanoConta contaCaixa = planoContaRepository.findByCodigo("45.1").orElse(null);
-        PlanoConta contaCliente = planoContaRepository.findByCodigo("31.1").orElse(null);
-        if (contaCaixa == null || contaCliente == null) {
-            System.err.println("Contas contábeis padrão não encontradas para recibo. Lançamento ignorado.");
-            return;
-        }
-        contabilidadeService.lancar(
-            LocalDate.now(),
-            contaCaixa,
-            contaCliente,
-            recibo.getValor(),
-            "Recebimento - Recibo " + recibo.getNumero(),
-            recibo.getNumero(),
-            TipoDocumento.RECIBO.name(),
-            null
-        );
     }
 
     private String gerarNumeroRecibo() {

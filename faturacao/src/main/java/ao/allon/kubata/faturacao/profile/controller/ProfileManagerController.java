@@ -105,9 +105,6 @@ public class ProfileManagerController {
             existing.setPermissoes(UserProfileService.fromCsv(existingEntity.getPermissoesCsv()));
             existing.setAtividadesRecentes(UserProfileService.fromCsv(existingEntity.getAtividadesCsv()));
         }
-        Dialog<UserProfile> dlg = new Dialog<>();
-        dlg.setTitle(existing == null ? "Novo Perfil" : "Editar Perfil");
-        dlg.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
         TextField nome = new TextField(existing != null ? existing.getNome() : "");
         TextField email = new TextField(existing != null ? existing.getEmail() : "");
         ComboBox<UserType> tipo = new ComboBox<>(FXCollections.observableArrayList(UserType.values()));
@@ -116,41 +113,34 @@ public class ProfileManagerController {
         ativo.setSelected(existing == null || existing.isAtivo());
         VBox content = new VBox(10, new Label("Nome"), nome, new Label("Email"), email, new Label("Tipo"), tipo, ativo);
         content.setPadding(new Insets(10));
-        dlg.getDialogPane().setContent(content);
-        dlg.setResultConverter(bt -> {
-            if (bt == ButtonType.OK) {
-                if (nome.getText().isBlank() || email.getText().isBlank()) return null;
-                UserProfile p = new UserProfile();
-                if (existingEntity != null && existingEntity.getId() != null) {
-                    p.setId(existingEntity.getId());
-                } else {
-                    p.setId(nextId());
-                }
-                p.setNome(nome.getText().trim());
-                p.setEmail(email.getText().trim());
-                p.setTipo(tipo.getValue());
-                p.setAtivo(ativo.isSelected());
-                p.setCriadoEm(p.getCriadoEm() == null ? LocalDateTime.now() : p.getCriadoEm());
-                return p;
-            }
-            return null;
-        });
-        Optional<UserProfile> result = dlg.showAndWait();
-        result.ifPresent(p -> {
+
+        UserProfile baseExisting = existing;
+        Runnable salvarPerfil = () -> {
+            if (nome.getText().isBlank() || email.getText().isBlank()) return;
             UserProfileEntity e = existingEntity != null ? existingEntity : new UserProfileEntity();
             if (e.getId() == null) e.setId(nextId());
-            e.setNome(p.getNome());
-            e.setEmail(p.getEmail());
-            e.setTipo(p.getTipo());
-            e.setActive(p.isAtivo());
-            e.setTelefone(p.getTelefone());
-            e.setDepartamento(p.getDepartamento());
-            e.setPermissoesCsv(UserProfileService.toCsv(p.getPermissoes()));
-            e.setAtividadesCsv(UserProfileService.toCsv(p.getAtividadesRecentes()));
+            e.setNome(nome.getText().trim());
+            e.setEmail(email.getText().trim());
+            e.setTipo(tipo.getValue());
+            e.setActive(ativo.isSelected());
+            if (baseExisting != null) {
+                e.setTelefone(baseExisting.getTelefone());
+                e.setDepartamento(baseExisting.getDepartamento());
+                e.setPermissoesCsv(UserProfileService.toCsv(baseExisting.getPermissoes()));
+                e.setAtividadesCsv(UserProfileService.toCsv(baseExisting.getAtividadesRecentes()));
+            }
             service.save(e);
             if (existingEntity == null) profiles.add(e);
             applyFilters();
-        });
+        };
+
+        ao.allon.kubata.faturacao.ui.modal.ModalManager mm =
+                ao.allon.kubata.faturacao.ui.util.AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showConfirmModal(content, existing == null ? "Novo Perfil" : "Editar Perfil", salvarPerfil, null);
+        } else {
+            ao.allon.kubata.faturacao.ui.util.AlertUtils.showWarningAlert("Aviso", "ModalManager não inicializado.");
+        }
     }
 
     private long nextId() {

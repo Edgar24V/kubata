@@ -29,6 +29,7 @@
         <module>kubata-fiscal</module>
         <module>kubata-pdv-service</module>
         <module>kubata-pdv-ui</module>
+        <module>kubata-licenca</module>
     </modules>
 
     <properties>

@@ -8,12 +8,9 @@ import ao.allon.kubata.faturacao.domain.enums.StatusFatura;
 import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
 import ao.allon.kubata.faturacao.repository.ItemFaturaRepository;
-import ao.allon.kubata.core.repository.PlanoContaRepository;
-import ao.allon.kubata.core.domain.PlanoConta;
 import ao.allon.kubata.core.events.DocumentoLinha;
 import ao.allon.kubata.core.events.FaturaEmitidaEvent;
 import ao.allon.kubata.core.events.NotaCreditoEmitidaEvent;
-import ao.allon.kubata.core.service.ContabilidadeService;
 import ao.allon.kubata.faturacao.domain.enums.DocumentCancelReason;
 import ao.allon.kubata.faturacao.domain.enums.DocumentStatus;
 import ao.allon.kubata.faturacao.service.agt.AGTElectronicInvoiceService;
@@ -49,8 +46,6 @@ public class FaturaService {
     private final AGTService agtService;
     private final AGTElectronicInvoiceService agtElectronicInvoiceService;
     private final JWSDigitalSignatureService signatureService;
-    private final ContabilidadeService contabilidadeService;
-    private final PlanoContaRepository planoContaRepository;
     private final SessionManager sessionManager;
     private final CondicaoPagamentoService condicaoPagamentoService;
     private final ApplicationEventPublisher eventPublisher;
@@ -71,7 +66,7 @@ public class FaturaService {
         }
     }
 
-    public FaturaService(FaturaRepository faturaRepository, ItemFaturaRepository itemFaturaRepository, ProdutoService produtoService, SerieService serieService, AGTService agtService, AGTElectronicInvoiceService agtElectronicInvoiceService, JWSDigitalSignatureService signatureService, ContabilidadeService contabilidadeService, PlanoContaRepository planoContaRepository, SessionManager sessionManager, CondicaoPagamentoService condicaoPagamentoService, ApplicationEventPublisher eventPublisher) {
+    public FaturaService(FaturaRepository faturaRepository, ItemFaturaRepository itemFaturaRepository, ProdutoService produtoService, SerieService serieService, AGTService agtService, AGTElectronicInvoiceService agtElectronicInvoiceService, JWSDigitalSignatureService signatureService, SessionManager sessionManager, CondicaoPagamentoService condicaoPagamentoService, ApplicationEventPublisher eventPublisher) {
         this.faturaRepository = faturaRepository;
         this.itemFaturaRepository = itemFaturaRepository;
         this.produtoService = produtoService;
@@ -79,8 +74,6 @@ public class FaturaService {
         this.agtService = agtService;
         this.agtElectronicInvoiceService = agtElectronicInvoiceService;
         this.signatureService = signatureService;
-        this.contabilidadeService = contabilidadeService;
-        this.planoContaRepository = planoContaRepository;
         this.sessionManager = sessionManager;
         this.condicaoPagamentoService = condicaoPagamentoService;
         this.eventPublisher = eventPublisher;
@@ -481,12 +474,6 @@ public class FaturaService {
                 return null;
             });
         
-        // Integrar com Contabilidade (após emissão bem sucedida)
-        try {
-            lancarNaContabilidade(fatura);
-        } catch (Exception e) {
-            System.err.println("Erro ao lançar na contabilidade: " + e.getMessage());
-        }
     }
 
     /**
@@ -655,49 +642,6 @@ public class FaturaService {
     @Transactional
     public int corrigirItensSemCodigoIsencao() {
         return corrigirItensSemCodigoIsencao(null);
-    }
-
-    private void lancarNaContabilidade(Fatura fatura) {
-        // Obter contas padrão (PGC Angolano)
-        // 31.1 - Clientes (Conta Corrente)
-        // 61.1 - Vendas de Mercadorias
-        // 34.5 - IVA
-        
-        PlanoConta contaCliente = planoContaRepository.findByCodigo("31.1").orElse(null);
-        PlanoConta contaVenda = planoContaRepository.findByCodigo("61.1").orElse(null);
-        PlanoConta contaIva = planoContaRepository.findByCodigo("34.5").orElse(null);
-        
-        if (contaCliente == null || contaVenda == null) {
-            System.err.println("Contas contábeis padrão não encontradas. Lançamento ignorado.");
-            return;
-        }
-        
-        // Lançamento da Venda (Débito Cliente / Crédito Venda)
-        BigDecimal valorSemIva = fatura.getTotal().subtract(fatura.getTotalImposto());
-        contabilidadeService.lancar(
-            fatura.getDataEmissao(),
-            contaCliente,
-            contaVenda,
-            valorSemIva,
-            "Venda - Fatura " + fatura.getNumero(),
-            fatura.getNumero(),
-            fatura.getTipoDocumento().name(),
-            null // Usuario ID (pegar da sessão se possível)
-        );
-        
-        // Lançamento do IVA (Débito Cliente / Crédito IVA a Pagar)
-        if (fatura.getTotalImposto().compareTo(BigDecimal.ZERO) > 0 && contaIva != null) {
-            contabilidadeService.lancar(
-                fatura.getDataEmissao(),
-                contaCliente,
-                contaIva,
-                fatura.getTotalImposto(),
-                "IVA - Fatura " + fatura.getNumero(),
-                fatura.getNumero(),
-                fatura.getTipoDocumento().name(),
-                null
-            );
-        }
     }
 
     private void validarGuia(Fatura guia) {

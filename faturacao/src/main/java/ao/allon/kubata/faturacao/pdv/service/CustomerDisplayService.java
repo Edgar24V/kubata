@@ -44,7 +44,9 @@ public class CustomerDisplayService {
 
                 stage = new Stage(StageStyle.UNDECORATED);
                 stage.setTitle("Visor do Cliente");
-                stage.setScene(new javafx.scene.Scene(view));
+                javafx.scene.Scene displayScene = new javafx.scene.Scene(view);
+                ao.allon.kubata.faturacao.ui.util.ThemeManager.applySceneTheme(displayScene);
+                stage.setScene(displayScene);
                 int idx = prefs.getInt("customerDisplay.monitorIndex", 1);
                 positionOnScreenIndex(stage, idx);
                 stage.show();

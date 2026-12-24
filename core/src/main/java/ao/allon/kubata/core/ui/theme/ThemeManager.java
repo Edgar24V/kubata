@@ -1,8 +1,11 @@
 package ao.allon.kubata.core.ui.theme;
 
+import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 import javafx.stage.StageStyle;
+
+import java.util.List;
 
 /**
  * Tema visual único do ecossistema Kubata, extraído do Kubata Administrator.
@@ -19,6 +22,7 @@ public final class ThemeManager {
     private static final String KUBATA_CSS = "/ao/allon/kubata/core/ui/styles/kubata.css";
     private static final String RIBBON_CSS = "/ao/allon/kubata/core/ui/styles/ribbon-office.css";
     private static final String RIBBON_BUTTONS_CSS = "/ao/allon/kubata/core/ui/styles/ribbon-buttons.css";
+    private static final String FXRIBBON_CSS = "/ao/allon/kubata/core/ui/styles/fxribbon.css";
 
     private ThemeManager() {
     }
@@ -27,9 +31,7 @@ public final class ThemeManager {
         if (scene == null) {
             return;
         }
-        loadStylesheet(scene, KUBATA_CSS);
-        loadStylesheet(scene, RIBBON_CSS);
-        loadStylesheet(scene, RIBBON_BUTTONS_CSS);
+        addStylesheets(scene.getStylesheets());
 
         if (scene.getRoot() != null) {
             String current = scene.getRoot().getStyle();
@@ -43,6 +45,17 @@ public final class ThemeManager {
         }
     }
 
+    /**
+     * Aplica a pele visual do Kubata a um nó (por exemplo, um {@code DialogPane} ou
+     * uma janela cuja {@link Scene} não passe por {@link #applyTheme(Scene)}).
+     */
+    public static void applyTheme(Parent node) {
+        if (node == null) {
+            return;
+        }
+        addStylesheets(node.getStylesheets());
+    }
+
     public static void setupCustomTitleBar(Stage stage) {
         if (stage != null && stage.getStyle() != StageStyle.TRANSPARENT) {
             stage.initStyle(StageStyle.TRANSPARENT);
@@ -53,15 +66,22 @@ public final class ThemeManager {
         return Boolean.parseBoolean(System.getProperty("kubata.reducedMotion", "false"));
     }
 
-    private static void loadStylesheet(Scene scene, String path) {
+    private static void addStylesheets(List<String> stylesheets) {
+        addStylesheet(stylesheets, KUBATA_CSS);
+        addStylesheet(stylesheets, FXRIBBON_CSS);
+        addStylesheet(stylesheets, RIBBON_CSS);
+        addStylesheet(stylesheets, RIBBON_BUTTONS_CSS);
+    }
+
+    private static void addStylesheet(List<String> stylesheets, String path) {
         var resource = ThemeManager.class.getResource(path);
         if (resource == null) {
             System.err.println("[ThemeManager] CSS não encontrado: " + path);
             return;
         }
         String css = resource.toExternalForm();
-        if (!scene.getStylesheets().contains(css)) {
-            scene.getStylesheets().add(css);
+        if (!stylesheets.contains(css)) {
+            stylesheets.add(css);
         }
     }
 }

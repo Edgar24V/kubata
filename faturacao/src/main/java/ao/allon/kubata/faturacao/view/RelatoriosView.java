@@ -18,6 +18,7 @@ import ao.allon.kubata.faturacao.service.report.InvoiceReportService;
 import ao.allon.kubata.faturacao.service.report.FluxoCaixaReportService;
 import ao.allon.kubata.faturacao.service.report.SalesByUnitReportService;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
+import ao.allon.kubata.faturacao.ui.modal.ModalManager;
 import ao.allon.kubata.faturacao.ui.util.AlertUtils;
 import ao.allon.kubata.faturacao.ui.util.IconUtils;
 import ao.allon.kubata.faturacao.ui.util.NotificationUtils;
@@ -537,24 +538,30 @@ public class RelatoriosView extends VBox {
         Label header = new Label("Período: " + inicio + " a " + fim + " | Linhas: " + (rows != null ? rows.size() : 0));
         header.getStyleClass().addAll(Styles.TEXT_MUTED);
 
-        VBox content = new VBox(10, header, table);
-        content.setPadding(new Insets(10));
+        Button exportBtn = new Button("Exportar CSV", IconUtils.icon(Feather.DOWNLOAD, 14));
+        exportBtn.getStyleClass().add(Styles.BUTTON_OUTLINED);
+        exportBtn.setOnAction(ev -> exportVendasPorUnidadeCsv(inicio, fim, rows));
+
+        HBox topRow = new HBox(10, header, new Region(), exportBtn);
+        topRow.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(topRow.getChildren().get(1), Priority.ALWAYS);
+
+        VBox content = new VBox(10, topRow, table);
+        content.setPadding(new Insets(6));
         VBox.setVgrow(table, Priority.ALWAYS);
 
-        Dialog<ButtonType> dlg = new Dialog<>();
-        dlg.setTitle("Vendas por Unidade");
-        ButtonType btExport = new ButtonType("Exportar CSV", ButtonBar.ButtonData.LEFT);
-        dlg.getDialogPane().getButtonTypes().addAll(btExport, ButtonType.CLOSE);
-        dlg.getDialogPane().setContent(content);
-
-        javafx.scene.control.Button exportBtn = (javafx.scene.control.Button) dlg.getDialogPane().lookupButton(btExport);
-        exportBtn.addEventFilter(javafx.event.ActionEvent.ACTION, ev -> {
-            ev.consume();
-            exportVendasPorUnidadeCsv(inicio, fim, rows);
-        });
-
-        dlg.getDialogPane().setPrefSize(1000, 600);
-        dlg.showAndWait();
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showModal(content, new ModalManager.ModalConfig()
+                    .title("Vendas por Unidade")
+                    .subtitle("Período: " + inicio + " a " + fim)
+                    .icon(Feather.BAR_CHART_2)
+                    .size(1000, 600)
+                    .resizable(true)
+                    .singleButton("Fechar"));
+        } else {
+            AlertUtils.showModalContent("Vendas por Unidade", "Período: " + inicio + " a " + fim, content, 1000, 600);
+        }
     }
 
     private void exportVendasPorUnidadeCsv(LocalDate inicio, LocalDate fim, List<SalesByUnitReportService.Row> rows) {
@@ -658,31 +665,30 @@ public class RelatoriosView extends VBox {
     }
     
     private void showDateRangeDialog(String title, java.util.function.BiConsumer<LocalDate, LocalDate> onConfirm) {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle(title);
-        dialog.setHeaderText("Selecione o período");
-        
-        ButtonType typeGerar = new ButtonType("Gerar", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(typeGerar, ButtonType.CANCEL);
-        
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(10);
-        grid.setPadding(new Insets(20));
-        
+        grid.setPadding(new Insets(10));
+
         DatePicker dpInicio = new DatePicker(LocalDate.now().withDayOfMonth(1));
         DatePicker dpFim = new DatePicker(LocalDate.now());
-        
+        dpInicio.setMaxWidth(Double.MAX_VALUE);
+        dpFim.setMaxWidth(Double.MAX_VALUE);
+
         grid.add(new Label("Início:"), 0, 0);
         grid.add(dpInicio, 1, 0);
         grid.add(new Label("Fim:"), 0, 1);
         grid.add(dpFim, 1, 1);
-        
-        dialog.getDialogPane().setContent(grid);
-        
-        Optional<ButtonType> result = dialog.showAndWait();
-        if (result.isPresent() && result.get() == typeGerar) {
-            onConfirm.accept(dpInicio.getValue(), dpFim.getValue());
+
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showModal(grid, new ModalManager.ModalConfig()
+                    .title(title)
+                    .subtitle("Selecione o período")
+                    .icon(Feather.CALENDAR)
+                    .size(400, 220)
+                    .withConfirmButtons("Gerar", "Cancelar")
+                    .onConfirm(() -> onConfirm.accept(dpInicio.getValue(), dpFim.getValue())));
         }
     }
 
@@ -809,136 +815,173 @@ public class RelatoriosView extends VBox {
     }
 
     private void showSingleDateDialog(String title, String header, java.util.function.Consumer<LocalDate> onConfirm) {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle(title);
-        dialog.setHeaderText(header);
-
-        ButtonType typeGerar = new ButtonType("Gerar", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(typeGerar, ButtonType.CANCEL);
-
         GridPane grid = new GridPane();
         grid.setHgap(10);
         grid.setVgap(10);
-        grid.setPadding(new Insets(20));
+        grid.setPadding(new Insets(10));
 
         DatePicker dp = new DatePicker(LocalDate.now());
+        dp.setMaxWidth(Double.MAX_VALUE);
         grid.add(new Label("Data:"), 0, 0);
         grid.add(dp, 1, 0);
-        dialog.getDialogPane().setContent(grid);
 
-        Optional<ButtonType> result = dialog.showAndWait();
-        if (result.isPresent() && result.get() == typeGerar) {
-            onConfirm.accept(dp.getValue());
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showModal(grid, new ModalManager.ModalConfig()
+                    .title(title)
+                    .subtitle(header)
+                    .icon(Feather.CALENDAR)
+                    .size(380, 190)
+                    .withConfirmButtons("Gerar", "Cancelar")
+                    .onConfirm(() -> onConfirm.accept(dp.getValue())));
         }
     }
 
     private void showImprimirDocumentoA4() {
-        TextInputDialog dialog = new TextInputDialog();
-        dialog.setTitle("Imprimir Documento (A4)");
-        dialog.setHeaderText("Informe o número do documento (ex: FT A/1)");
-        dialog.setContentText("Número:");
-        Optional<String> res = dialog.showAndWait();
-        if (res.isEmpty() || res.get().isBlank()) return;
-        String numero = res.get().trim();
-        try {
-            FaturaRepository repo = applicationContext.getBean(FaturaRepository.class);
-            Fatura faturaBase = repo.findByNumero(numero)
-                    .orElseThrow(() -> new IllegalArgumentException("Documento não encontrado: " + numero));
-            Fatura fatura = faturaService.findFaturaParaImpressao(faturaBase.getId())
-                    .orElseThrow(() -> new IllegalStateException("Documento não encontrado para impressão. ID: " + faturaBase.getId()));
-            JasperPrint jp = "Recibo".equalsIgnoreCase(fatura.getTipoDocumento() != null ? fatura.getTipoDocumento().getDescricao() : "")
-                    ? jasperReportService.prepararRecibo(fatura)
-                    : jasperReportService.prepararFatura(fatura);
-            jasperReportService.showReport(jp);
-        } catch (Exception e) {
-            AlertUtils.showExceptionAlert("Erro ao Imprimir", "Não foi possível preparar o documento.", e);
-        }
+        TextField tf = new TextField();
+        tf.setPromptText("Ex: FT A/1");
+        VBox box = new VBox(8, new Label("Número do documento:"), tf);
+        box.setPadding(new Insets(10));
+
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm == null) return;
+
+        mm.showModal(box, new ModalManager.ModalConfig()
+                .title("Imprimir Documento (A4)")
+                .subtitle("Informe o número do documento (ex: FT A/1)")
+                .icon(Feather.PRINTER)
+                .size(420, 200)
+                .withConfirmButtons("Imprimir", "Cancelar")
+                .onConfirm(() -> {
+                    String numero = tf.getText() == null ? "" : tf.getText().trim();
+                    if (numero.isBlank()) return;
+                    try {
+                        FaturaRepository repo = applicationContext.getBean(FaturaRepository.class);
+                        Fatura faturaBase = repo.findByNumero(numero)
+                                .orElseThrow(() -> new IllegalArgumentException("Documento não encontrado: " + numero));
+                        Fatura fatura = faturaService.findFaturaParaImpressao(faturaBase.getId())
+                                .orElseThrow(() -> new IllegalStateException("Documento não encontrado para impressão. ID: " + faturaBase.getId()));
+                        JasperPrint jp = "Recibo".equalsIgnoreCase(fatura.getTipoDocumento() != null ? fatura.getTipoDocumento().getDescricao() : "")
+                                ? jasperReportService.prepararRecibo(fatura)
+                                : jasperReportService.prepararFatura(fatura);
+                        jasperReportService.showReport(jp);
+                    } catch (Exception e) {
+                        AlertUtils.showExceptionAlert("Erro ao Imprimir", "Não foi possível preparar o documento.", e);
+                    }
+                }));
+        javafx.application.Platform.runLater(tf::requestFocus);
     }
 
     private void showImprimirDocumentoTermica() {
-        TextInputDialog dialog = new TextInputDialog();
-        dialog.setTitle("Imprimir Térmica (80mm)");
-        dialog.setHeaderText("Informe o número do documento (ex: FT A/1)");
-        dialog.setContentText("Número:");
-        Optional<String> res = dialog.showAndWait();
-        if (res.isEmpty() || res.get().isBlank()) return;
-        String numero = res.get().trim();
-        try {
-            FaturaRepository repo = applicationContext.getBean(FaturaRepository.class);
-            Fatura fatura = repo.findByNumero(numero)
-                    .orElseThrow(() -> new IllegalArgumentException("Documento não encontrado: " + numero));
+        TextField tf = new TextField();
+        tf.setPromptText("Ex: FT A/1");
+        VBox box = new VBox(8, new Label("Número do documento:"), tf);
+        box.setPadding(new Insets(10));
 
-            String operador = "";
-            try {
-                if (sessionManager != null && sessionManager.getUsuario() != null) {
-                    operador = sessionManager.getUsuario().getNome() != null ? sessionManager.getUsuario().getNome() : sessionManager.getUsuario().getUsername();
-                }
-            } catch (Exception ignore) {
-            }
+        ModalManager mm = AlertUtils.getModalManager();
+        if (mm == null) return;
 
-            InvoiceReportData data = new InvoiceReportData(
-                    fatura.getNumero(),
-                    fatura.getDataEmissao() != null ? fatura.getDataEmissao().atStartOfDay() : java.time.LocalDateTime.now(),
-                    fatura.getSystemEntryDate() != null ? fatura.getSystemEntryDate() : java.time.LocalDateTime.now(),
-                    operador,
-                    (fatura.getCliente() != null && fatura.getCliente().getNome() != null) ? fatura.getCliente().getNome() : "Consumidor Final",
-                    (fatura.getCliente() != null && fatura.getCliente().getNif() != null) ? fatura.getCliente().getNif() : "999999999",
-                    fatura.getSubtotal() != null ? fatura.getSubtotal() : java.math.BigDecimal.ZERO,
-                    fatura.getIva() != null ? fatura.getIva() : java.math.BigDecimal.ZERO,
-                    fatura.getTotal() != null ? fatura.getTotal() : java.math.BigDecimal.ZERO,
-                    BigDecimal.ZERO, // totalDiscount
-                    fatura.getTotalRetencao() != null ? fatura.getTotalRetencao() : java.math.BigDecimal.ZERO,
-                    fatura.getHash() != null ? fatura.getHash() : "",
-                    fatura.getHashAnterior() != null ? fatura.getHashAnterior() : ""
-            );
+        mm.showModal(box, new ModalManager.ModalConfig()
+                .title("Imprimir Térmica (80mm)")
+                .subtitle("Informe o número do documento (ex: FT A/1)")
+                .icon(Feather.PRINTER)
+                .size(420, 200)
+                .withConfirmButtons("Continuar", "Cancelar")
+                .onConfirm(() -> {
+                    String numero = tf.getText() == null ? "" : tf.getText().trim();
+                    if (numero.isBlank()) return;
+                    try {
+                        FaturaRepository repo = applicationContext.getBean(FaturaRepository.class);
+                        Fatura fatura = repo.findByNumero(numero)
+                                .orElseThrow(() -> new IllegalArgumentException("Documento não encontrado: " + numero));
 
-            java.util.List<InvoiceItemData> items = new java.util.ArrayList<>();
-            try {
-                Fatura completa = faturaService.findFaturaParaImpressao(fatura.getId()).orElse(fatura);
-                if (completa.getItens() != null) {
-                    for (var it : completa.getItens()) {
-                        String desc = it.getDescricao();
-                        if (it.getProduto() != null && it.getProduto().getUnidadeMedida() != null) {
-                            String u = switch (it.getProduto().getUnidadeMedida()) {
-                                case KILOGRAMA -> "kg";
-                                case LITRO -> "L";
-                                case METRO -> "m";
-                                case HORA, SERVICO -> "h";
-                                case CAIXA -> "cx";
-                                default -> "un";
-                            };
-                            desc = desc + " (" + u + ")";
+                        String operador = "";
+                        try {
+                            if (sessionManager != null && sessionManager.getUsuario() != null) {
+                                operador = sessionManager.getUsuario().getNome() != null ? sessionManager.getUsuario().getNome() : sessionManager.getUsuario().getUsername();
+                            }
+                        } catch (Exception ignore) {
                         }
-                        java.math.BigDecimal q = it.getQuantidadeDecimal() != null
-                                ? it.getQuantidadeDecimal()
-                                : (it.getQuantidade() != null ? new java.math.BigDecimal(it.getQuantidade()) : java.math.BigDecimal.ZERO);
-                        items.add(new InvoiceItemData(
-                                "",
-                                desc,
-                                q,
-                                "un",
-                                it.getPrecoUnitario() != null ? it.getPrecoUnitario() : java.math.BigDecimal.ZERO,
-                                it.getPercentualIva() != null ? it.getPercentualIva() : java.math.BigDecimal.ZERO,
-                                it.getTotal() != null ? it.getTotal() : java.math.BigDecimal.ZERO,
-                                it.getCodigoIsencao(),
-                                it.getMotivoIsencao()
-                        ));
-                    }
-                }
-            } catch (Exception ignore) {
-            }
 
-            java.util.List<String> printers = invoiceReportService.getAvailablePrinters();
-            ChoiceDialog<String> printerDialog = new ChoiceDialog<>(invoiceReportService.getDefaultPrinterName(), printers);
-            printerDialog.setTitle("Escolher Impressora");
-            printerDialog.setHeaderText("Selecione a impressora térmica");
-            printerDialog.setContentText("Impressora:");
-            Optional<String> printer = printerDialog.showAndWait();
-            if (printer.isEmpty()) return;
-            invoiceReportService.printInvoiceThermal(data, items, printer.get());
-        } catch (Exception e) {
-            AlertUtils.showExceptionAlert("Erro ao Imprimir", "Não foi possível imprimir na térmica.", e);
-        }
+                        InvoiceReportData data = new InvoiceReportData(
+                                fatura.getNumero(),
+                                fatura.getDataEmissao() != null ? fatura.getDataEmissao().atStartOfDay() : java.time.LocalDateTime.now(),
+                                fatura.getSystemEntryDate() != null ? fatura.getSystemEntryDate() : java.time.LocalDateTime.now(),
+                                operador,
+                                (fatura.getCliente() != null && fatura.getCliente().getNome() != null) ? fatura.getCliente().getNome() : "Consumidor Final",
+                                (fatura.getCliente() != null && fatura.getCliente().getNif() != null) ? fatura.getCliente().getNif() : "999999999",
+                                fatura.getSubtotal() != null ? fatura.getSubtotal() : java.math.BigDecimal.ZERO,
+                                fatura.getIva() != null ? fatura.getIva() : java.math.BigDecimal.ZERO,
+                                fatura.getTotal() != null ? fatura.getTotal() : java.math.BigDecimal.ZERO,
+                                BigDecimal.ZERO, // totalDiscount
+                                fatura.getTotalRetencao() != null ? fatura.getTotalRetencao() : java.math.BigDecimal.ZERO,
+                                fatura.getHash() != null ? fatura.getHash() : "",
+                                fatura.getHashAnterior() != null ? fatura.getHashAnterior() : ""
+                        );
+
+                        java.util.List<InvoiceItemData> items = new java.util.ArrayList<>();
+                        try {
+                            Fatura completa = faturaService.findFaturaParaImpressao(fatura.getId()).orElse(fatura);
+                            if (completa.getItens() != null) {
+                                for (var it : completa.getItens()) {
+                                    String desc = it.getDescricao();
+                                    if (it.getProduto() != null && it.getProduto().getUnidadeMedida() != null) {
+                                        String u = switch (it.getProduto().getUnidadeMedida()) {
+                                            case KILOGRAMA -> "kg";
+                                            case LITRO -> "L";
+                                            case METRO -> "m";
+                                            case HORA, SERVICO -> "h";
+                                            case CAIXA -> "cx";
+                                            default -> "un";
+                                        };
+                                        desc = desc + " (" + u + ")";
+                                    }
+                                    java.math.BigDecimal q = it.getQuantidadeDecimal() != null
+                                            ? it.getQuantidadeDecimal()
+                                            : (it.getQuantidade() != null ? new java.math.BigDecimal(it.getQuantidade()) : java.math.BigDecimal.ZERO);
+                                    items.add(new InvoiceItemData(
+                                            "",
+                                            desc,
+                                            q,
+                                            "un",
+                                            it.getPrecoUnitario() != null ? it.getPrecoUnitario() : java.math.BigDecimal.ZERO,
+                                            it.getPercentualIva() != null ? it.getPercentualIva() : java.math.BigDecimal.ZERO,
+                                            it.getTotal() != null ? it.getTotal() : java.math.BigDecimal.ZERO,
+                                            it.getCodigoIsencao(),
+                                            it.getMotivoIsencao()
+                                    ));
+                                }
+                            }
+                        } catch (Exception ignore) {
+                        }
+
+                        java.util.List<String> printers = invoiceReportService.getAvailablePrinters();
+                        ComboBox<String> cbPrinters = new ComboBox<>(FXCollections.observableArrayList(printers));
+                        cbPrinters.setValue(invoiceReportService.getDefaultPrinterName());
+                        cbPrinters.setMaxWidth(Double.MAX_VALUE);
+                        VBox pBox = new VBox(8, new Label("Impressora:"), cbPrinters);
+                        pBox.setPadding(new Insets(10));
+
+                        mm.showModal(pBox, new ModalManager.ModalConfig()
+                                .title("Escolher Impressora")
+                                .subtitle("Selecione a impressora térmica")
+                                .icon(Feather.PRINTER)
+                                .size(420, 200)
+                                .withConfirmButtons("Imprimir", "Cancelar")
+                                .onConfirm(() -> {
+                                    String selected = cbPrinters.getValue();
+                                    if (selected == null || selected.isBlank()) return;
+                                    try {
+                                        invoiceReportService.printInvoiceThermal(data, items, selected);
+                                    } catch (Exception e) {
+                                        AlertUtils.showExceptionAlert("Erro ao Imprimir", "Não foi possível imprimir na térmica.", e);
+                                    }
+                                }));
+                    } catch (Exception e) {
+                        AlertUtils.showExceptionAlert("Erro ao Imprimir", "Não foi possível imprimir na térmica.", e);
+                    }
+                }));
+        javafx.application.Platform.runLater(tf::requestFocus);
     }
 
     private void showVendasPorDiaReport() {

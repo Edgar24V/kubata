@@ -29,6 +29,7 @@ public class JavaFxApplication extends Application {
 
     @Override
     public void start(Stage stage) {
+        ao.allon.kubata.core.ui.util.KubataBrand.applyWindowIcons(stage);
         applicationContext.publishEvent(new StageReadyEvent(stage));
     }
 

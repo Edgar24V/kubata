@@ -98,6 +98,44 @@ public class ProdutoService {
         registrarMovimento(produto, TipoMovimento.ENTRADA, quantidade, saldoAnterior, saldoAtual, observacao);
     }
 
+    /**
+     * Regista a entrada de stock resultante de uma compra e atualiza o custo
+     * médio ponderado do produto ({@code precoCompra}).
+     *
+     * <p>Novo custo = (stock anterior × custo anterior + quantidade × preço de
+     * compra) / (stock anterior + quantidade). É invocado pelo
+     * {@code ComprasListener} ao reagir ao {@code CompraRegistadaEvent}, na
+     * mesma transação do documento de compra.</p>
+     *
+     * @param produtoId           identificador do produto
+     * @param quantidade          quantidade comprada (positiva)
+     * @param precoCompraUnitario preço unitário de compra
+     * @param observacao          descrição do movimento de stock
+     */
+    @Transactional
+    public void registarEntradaComCusto(Long produtoId, int quantidade, java.math.BigDecimal precoCompraUnitario, String observacao) {
+        if (quantidade <= 0) throw new IllegalArgumentException("A quantidade deve ser positiva.");
+
+        Produto produto = produtoRepository.findById(produtoId)
+                .orElseThrow(() -> new IllegalArgumentException("Produto não encontrado."));
+
+        int saldoAnterior = produto.getStock();
+        int saldoAtual = saldoAnterior + quantidade;
+
+        java.math.BigDecimal custoAnterior = produto.getPrecoCompra() != null ? produto.getPrecoCompra() : java.math.BigDecimal.ZERO;
+        java.math.BigDecimal precoCompra = precoCompraUnitario != null ? precoCompraUnitario : java.math.BigDecimal.ZERO;
+        java.math.BigDecimal valorAnterior = custoAnterior.multiply(java.math.BigDecimal.valueOf(saldoAnterior));
+        java.math.BigDecimal valorEntrada = precoCompra.multiply(java.math.BigDecimal.valueOf(quantidade));
+        java.math.BigDecimal novoCusto = valorAnterior.add(valorEntrada)
+                .divide(java.math.BigDecimal.valueOf(saldoAtual), 2, java.math.RoundingMode.HALF_UP);
+        produto.setPrecoCompra(novoCusto);
+
+        produto.setStock(saldoAtual);
+        produtoRepository.save(produto);
+
+        registrarMovimento(produto, TipoMovimento.ENTRADA, quantidade, saldoAnterior, saldoAtual, observacao);
+    }
+
     @Transactional
     public void registarDevolucao(Long produtoId, int quantidade, String observacao) {
         if (quantidade <= 0) throw new IllegalArgumentException("A quantidade deve ser positiva.");

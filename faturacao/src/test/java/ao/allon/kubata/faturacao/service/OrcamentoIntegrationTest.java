@@ -17,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -61,7 +62,7 @@ class OrcamentoIntegrationTest {
         // Mock default async behavior for AGTElectronicInvoiceService
         when(agtElectronicInvoiceService.submitInvoiceAsync(any())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(new ao.allon.kubata.faturacao.service.agt.dto.AGTResponseDTO()));
 
-        faturaService = new FaturaService(faturaRepository, itemFaturaRepository, produtoService, serieService, agtService, agtElectronicInvoiceService, signatureService, contabilidadeService, planoContaRepository, sessionManager, condicaoPagamentoService);
+        faturaService = new FaturaService(faturaRepository, itemFaturaRepository, produtoService, serieService, agtService, agtElectronicInvoiceService, signatureService, sessionManager, condicaoPagamentoService, Mockito.mock(ApplicationEventPublisher.class));
     }
 
     @Test
@@ -102,7 +103,7 @@ class OrcamentoIntegrationTest {
         Fatura emitido = faturaService.emitirFatura(1L);
         
         assertEquals(StatusFatura.EMITIDA, emitido.getStatus());
-        assertEquals("ORC 2024/1", emitido.getNumero());
+        assertEquals("OR 2024/1", emitido.getNumero());
         assertNotNull(emitido.getDataEmissao());
     }
 

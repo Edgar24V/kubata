@@ -85,8 +85,7 @@ public class LoadingScreen {
         
         Scene scene = new Scene(rootContainer, width, height);
         scene.setFill(Color.TRANSPARENT);
-        scene.getStylesheets().add(Objects.requireNonNull(
-            getClass().getResource("/styles/loading-screen.css")).toExternalForm());
+        ao.allon.kubata.faturacao.ui.util.ThemeManager.applySceneTheme(scene);
         
         loadingStage.setScene(scene);
         

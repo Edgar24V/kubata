@@ -286,7 +286,7 @@ public class PdvController {
                 Cliente novo = new Cliente();
                 novo.setNome("Consumidor Final");
                 novo.setNif("999999999"); // NIF genérico para consumidor final
-                novo.setTipo(ao.allon.kubata.faturacao.domain.enums.TipoCliente.PARTICULAR);
+                novo.setTipo(ao.allon.kubata.faturacao.domain.enums.TipoCliente.CONSUMIDOR_FINAL);
                 clienteSelecionado = clienteService.save(novo);
             } catch (Exception e) {
                 AlertUtils.showExceptionAlert("Erro ao Criar Consumidor Final", "Não foi possível verificar ou criar o cliente 'Consumidor Final'.", e);
@@ -1052,7 +1052,7 @@ public class PdvController {
             Cliente c = new Cliente();
             c.setNome(nome);
             c.setNif(nif);
-            c.setTipo(ao.allon.kubata.faturacao.domain.enums.TipoCliente.PARTICULAR);
+            c.setTipo(ao.allon.kubata.faturacao.domain.enums.TipoCliente.CONSUMIDOR_FINAL);
             clienteService.save(c);
             clienteSelecionado = c;
             AlertUtils.showInfoAlert("Sucesso", "Cliente criado e selecionado.");

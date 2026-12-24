@@ -308,15 +308,8 @@ public class SaftExportView extends BorderPane {
         
         log("Pré-visualização: " + formatDate(inicio) + " a " + formatDate(fim));
         
-        Dialog<Void> dialog = new Dialog<>();
-        dialog.setTitle("Pré-visualização dos Dados");
-        dialog.setHeaderText("Resumo dos dados a serem exportados");
-        
-        DialogPane dialogPane = dialog.getDialogPane();
-        dialogPane.getStylesheets().add(Styles.class.getResource("/atlantafx/base/theme/cupertino-light.css").toExternalForm());
-        
         VBox content = new VBox(15);
-        content.setPadding(new Insets(20));
+        content.setPadding(new Insets(16));
         content.setPrefWidth(450);
         
         GridPane infoGrid = new GridPane();
@@ -331,17 +324,18 @@ public class SaftExportView extends BorderPane {
         note.setStyle("-fx-text-fill: -color-fg-muted; -fx-font-size: 12px;");
         
         content.getChildren().addAll(infoGrid, new Separator(), note);
-        dialogPane.setContent(content);
-        
-        ButtonType btnExport = new ButtonType("Exportar Agora", ButtonBar.ButtonData.OK_DONE);
-        dialogPane.getButtonTypes().addAll(btnExport, ButtonType.CANCEL);
-        
-        dialog.setResultConverter(buttonType -> {
-            if (buttonType == btnExport) Platform.runLater(this::exportar);
-            return null;
-        });
-        
-        dialog.showAndWait();
+
+        ao.allon.kubata.faturacao.ui.modal.ModalManager mm = AlertUtils.getModalManager();
+        if (mm != null) {
+            mm.showModal(content, new ao.allon.kubata.faturacao.ui.modal.ModalManager.ModalConfig()
+                    .title("Pré-visualização dos Dados")
+                    .subtitle("Resumo dos dados a serem exportados")
+                    .autoSize()
+                    .withConfirmButtons("Exportar Agora", "Cancelar")
+                    .onConfirm(() -> Platform.runLater(this::exportar)));
+        } else {
+            Platform.runLater(this::exportar);
+        }
     }
 
     private void exportar() {

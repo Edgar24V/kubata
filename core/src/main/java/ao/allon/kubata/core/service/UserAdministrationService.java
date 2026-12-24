@@ -43,6 +43,9 @@ public class UserAdministrationService {
     private final AuditService auditService;
     private final UserSecurityProfileService userSecurityProfileService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ao.allon.kubata.core.license.LicencaLimitesService licencaLimitesService;
+
     public UserAdministrationService(UserRepository userRepository,
                                      EmpresaRepository empresaRepository,
                                      FilialRepository filialRepository,
@@ -123,6 +126,9 @@ public class UserAdministrationService {
 
         User target;
         if (isNew) {
+            if (licencaLimitesService != null) {
+                licencaLimitesService.exigirPodeCriarUtilizador();
+            }
             target = new User();
             target.setCodigo(generateCode());
         } else {

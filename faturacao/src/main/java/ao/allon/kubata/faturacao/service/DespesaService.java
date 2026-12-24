@@ -1,13 +1,11 @@
 package ao.allon.kubata.faturacao.service;
 
-import ao.allon.kubata.core.domain.PlanoConta;
-import ao.allon.kubata.core.repository.PlanoContaRepository;
-import ao.allon.kubata.core.service.ContabilidadeService;
+import ao.allon.kubata.core.events.DespesaPagaEvent;
 import ao.allon.kubata.faturacao.domain.Despesa;
 import ao.allon.kubata.core.domain.Fornecedor;
 import ao.allon.kubata.faturacao.domain.StatusDespesa;
-import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.repository.DespesaRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,15 +17,11 @@ import java.util.List;
 public class DespesaService {
 
     private final DespesaRepository despesaRepository;
-    private final ContaBancariaService contaBancariaService;
-    private final ContabilidadeService contabilidadeService;
-    private final PlanoContaRepository planoContaRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public DespesaService(DespesaRepository despesaRepository, ContaBancariaService contaBancariaService, ContabilidadeService contabilidadeService, PlanoContaRepository planoContaRepository) {
+    public DespesaService(DespesaRepository despesaRepository, ApplicationEventPublisher eventPublisher) {
         this.despesaRepository = despesaRepository;
-        this.contaBancariaService = contaBancariaService;
-        this.contabilidadeService = contabilidadeService;
-        this.planoContaRepository = planoContaRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     public List<Despesa> findAll() {
@@ -66,11 +60,11 @@ public class DespesaService {
                 .orElseThrow(() -> new IllegalArgumentException("Despesa não encontrada"));
         BigDecimal atualPago = d.getValorPago() != null ? d.getValorPago() : BigDecimal.ZERO;
         BigDecimal novoPago = atualPago.add(valor);
-        
+
         if (novoPago.compareTo(d.getValor()) > 0) {
              throw new IllegalArgumentException("Valor do pagamento excede o saldo devedor.");
         }
-        
+
         d.setValorPago(novoPago);
         if (novoPago.compareTo(d.getValor()) >= 0) {
             d.setStatus(StatusDespesa.PAGA);
@@ -79,83 +73,53 @@ public class DespesaService {
         String obs = d.getObservacoes();
         String extra = "Pagamento: " + valor + (referencia != null ? " (" + referencia + ")" : "");
         d.setObservacoes(obs == null || obs.isEmpty() ? extra : (obs + " | " + extra));
-        
+
         Despesa saved = despesaRepository.save(d);
 
-        if (contaId != null) {
-            contaBancariaService.registrarDebito(contaId, valor, 
-                "Pagamento Despesa " + d.getDescricao(), 
-                "Pagamento Fornecedor", 
-                referencia);
-        }
-        
-        // Integração Contábil - Pagamento de Despesa
-        try {
-            lancarPagamentoContabilidade(saved, valor, contaId);
-        } catch (Exception e) {
-            System.err.println("Erro ao lançar pagamento de despesa na contabilidade: " + e.getMessage());
-        }
+        // Publica o evento de domínio. Os módulos de Tesouraria e Contabilidade
+        // reagem através dos respetivos listeners, dentro da mesma transação:
+        // qualquer falha reverte o pagamento da despesa integralmente.
+        eventPublisher.publishEvent(new DespesaPagaEvent(
+                saved.getId(),
+                saved.getDescricao(),
+                referencia,
+                valor,
+                saved.getFornecedor() != null ? saved.getFornecedor().getId() : null,
+                contaId,
+                null,
+                LocalDate.now()
+        ));
 
         return saved;
-    }
-    
-    private void lancarPagamentoContabilidade(Despesa despesa, BigDecimal valorPago, Long contaBancariaId) {
-        // Débito: Fornecedores (32.1) ou Outros Custos (se for pagamento direto/avulso sem fornecedor)
-        // Crédito: Caixa/Bancos (45.1)
-        
-        PlanoConta contaDebito;
-        if (despesa.getFornecedor() != null) {
-            contaDebito = planoContaRepository.findByCodigo("32.1").orElse(null); // Fornecedores
-        } else {
-            // Se não tem fornecedor, assume-se custo direto
-            // Idealmente usaria a categoria da despesa para mapear a conta.
-            // Por enquanto, vamos usar uma conta genérica de Custos Gerais (75.1)
-            contaDebito = planoContaRepository.findByCodigo("75.1").orElse(null);
-        }
-        
-        PlanoConta contaCredito = planoContaRepository.findByCodigo("45.1").orElse(null); // Caixa Geral
-        
-        if (contaDebito != null && contaCredito != null) {
-            contabilidadeService.lancar(
-                LocalDate.now(),
-                contaDebito,
-                contaCredito,
-                valorPago,
-                "Pagamento Despesa: " + despesa.getDescricao(),
-                despesa.getReferencia(),
-                TipoDocumento.RECIBO.name(),
-                null
-            );
-        }
     }
 
     @Transactional
     public Despesa registrarDespesaRapida(Despesa despesa, Long contaId) {
         if (despesa.getDataEmissao() == null) despesa.setDataEmissao(LocalDate.now());
-        
+
         // Se houver conta selecionada, processar pagamento imediato
         if (contaId != null) {
             despesa.setValorPago(despesa.getValor());
             despesa.setStatus(StatusDespesa.PAGA);
             despesa = despesaRepository.save(despesa);
-            
-            contaBancariaService.registrarDebito(contaId, despesa.getValor(), 
-                "Despesa Rápida: " + despesa.getDescricao(), 
-                despesa.getCategoria() != null ? despesa.getCategoria().getNome() : "Despesa", 
-                despesa.getReferencia());
-            
-            // Integração Contábil - Despesa Rápida (Pagamento à Vista)
-            try {
-                lancarPagamentoContabilidade(despesa, despesa.getValor(), contaId);
-            } catch (Exception e) {
-                 System.err.println("Erro ao lançar despesa rápida na contabilidade: " + e.getMessage());
-            }
+
+            // Publica o evento de domínio para débito em conta bancária e lançamento contabilístico.
+            eventPublisher.publishEvent(new DespesaPagaEvent(
+                    despesa.getId(),
+                    despesa.getDescricao(),
+                    despesa.getReferencia(),
+                    despesa.getValor(),
+                    despesa.getFornecedor() != null ? despesa.getFornecedor().getId() : null,
+                    contaId,
+                    despesa.getCategoria() != null ? despesa.getCategoria().getNome() : null,
+                    LocalDate.now()
+            ));
 
         } else {
             despesa.setStatus(StatusDespesa.ABERTA);
             despesa = despesaRepository.save(despesa);
         }
-        
+
         return despesa;
     }
 
@@ -167,4 +131,3 @@ public class DespesaService {
         return despesaRepository.save(d);
     }
 }
-

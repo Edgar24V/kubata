@@ -4,9 +4,14 @@ import ao.allon.kubata.admin.service.PersistenceService;
 import ao.allon.kubata.admin.service.SessionManager;
 import ao.allon.kubata.admin.ui.modal.ModalManager;
 import ao.allon.kubata.admin.ui.util.IconUtils;
+import ao.allon.kubata.core.domain.LicencaEdicao;
+import ao.allon.kubata.core.domain.ModuloAtivo;
 import ao.allon.kubata.core.domain.ModuloSistema;
 import ao.allon.kubata.core.domain.Role;
 import ao.allon.kubata.core.domain.User;
+import ao.allon.kubata.core.license.LicencaChaveV2;
+import ao.allon.kubata.core.license.LicencaEdicaoService;
+import ao.allon.kubata.core.license.LicencaLimitesService;
 import ao.allon.kubata.core.repository.ModuloSistemaRepository;
 import ao.allon.kubata.core.repository.UserRepository;
 import ao.allon.kubata.core.service.SecurityService;
@@ -20,10 +25,16 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.*;
+import javafx.stage.FileChooser;
 import org.kordamp.ikonli.feather.Feather;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -54,6 +65,8 @@ public class LicenciamentoView extends VBox {
     private final SessionManager sessionManager;
     private final ModalManager modalManager;
     private final SecurityService securityService;
+    private final LicencaEdicaoService licencaEdicaoService;
+    private final LicencaLimitesService licencaLimitesService;
 
     private final ObservableList<ModuloSistema> modulos = FXCollections.observableArrayList();
 
@@ -75,6 +88,10 @@ public class LicenciamentoView extends VBox {
     private Label detailInstallation;
     private Label detailRequired;
 
+    private Label editionValue;
+    private Label editionDetail;
+    private Button btnManageEdition;
+
     private Button btnHeaderConfigure;
     private Button btnConfigure;
     private Button btnClearLicense;
@@ -84,13 +101,17 @@ public class LicenciamentoView extends VBox {
                              PersistenceService persistenceService,
                              SessionManager sessionManager,
                              ModalManager modalManager,
-                             SecurityService securityService) {
+                             SecurityService securityService,
+                             LicencaEdicaoService licencaEdicaoService,
+                             LicencaLimitesService licencaLimitesService) {
         this.moduloRepository = moduloRepository;
         this.userRepository = userRepository;
         this.persistenceService = persistenceService;
         this.sessionManager = sessionManager;
         this.modalManager = modalManager;
         this.securityService = securityService;
+        this.licencaEdicaoService = licencaEdicaoService;
+        this.licencaLimitesService = licencaLimitesService;
 
         setSpacing(0);
         setPadding(Insets.EMPTY);
@@ -408,6 +429,26 @@ public class LicenciamentoView extends VBox {
         actions.getChildren().addAll(actionTitle, btnConfigure, btnClearLicense);
         details.getChildren().addAll(identity, new Separator(), actions);
 
+        VBox edition = new VBox(7);
+        Label editionTitle = new Label("Edição do produto");
+        editionTitle.getStyleClass().add("kubata-licenses-section-title");
+
+        editionValue = new Label("—");
+        editionValue.getStyleClass().add("kubata-licenses-detail-value");
+
+        editionDetail = new Label("—");
+        editionDetail.setWrapText(true);
+        editionDetail.getStyleClass().add("kubata-licenses-policy-text");
+
+        btnManageEdition = new Button("Gerir edição do produto", IconUtils.icon(Feather.SLIDERS, 12));
+        btnManageEdition.setMaxWidth(Double.MAX_VALUE);
+        btnManageEdition.setMinHeight(32);
+        btnManageEdition.getStyleClass().add("button-primary");
+        btnManageEdition.setOnAction(e -> showEditionDialog());
+
+        edition.getChildren().addAll(editionTitle, editionValue, editionDetail, btnManageEdition);
+        details.getChildren().add(edition);
+
         VBox governance = new VBox(7);
         Label governanceTitle = new Label("Política");
         governanceTitle.getStyleClass().add("kubata-licenses-section-title");
@@ -479,6 +520,7 @@ public class LicenciamentoView extends VBox {
                     applyFilters();
                     updateKpis();
                     updateDetails(table == null ? null : table.getSelectionModel().getSelectedItem());
+                    refreshEdition();
                     refreshPermissions();
                 })
         );
@@ -564,6 +606,9 @@ public class LicenciamentoView extends VBox {
         boolean canEdit = hasEditPermission();
         btnHeaderConfigure.setDisable(!canEdit);
         btnConfigure.setDisable(!canEdit);
+        if (btnManageEdition != null) {
+            btnManageEdition.setDisable(!canEdit);
+        }
 
         boolean canClear = canEdit && selectedModulo().isPresent() && hasLicense(selectedModulo().orElse(null));
         btnClearLicense.setDisable(!canClear);
@@ -571,6 +616,323 @@ public class LicenciamentoView extends VBox {
         if (table != null) {
             table.setOnEdit(canEdit ? this::showLicenseWizard : this::showLicenseDetails);
         }
+    }
+
+    private void refreshEdition() {
+        if (editionValue == null) {
+            return;
+        }
+
+        LicencaEdicaoService.ResumoEstado resumo = licencaEdicaoService.resumoEstado(LocalDate.now());
+        String sufixoEstado = switch (resumo.estado()) {
+            case VALIDA -> "Válida";
+            case A_EXPIRAR -> "A expirar (" + resumo.diasRestantes() + " dia(s))";
+            case EXPIRADA -> "Expirada";
+            case SEM_LICENCA -> "Por omissão";
+            default -> resumo.estado().name();
+        };
+
+        LicencaLimitesService.EstadoLimites limites = licencaLimitesService.estadoAtual(LocalDate.now());
+        String textoLimites = "Empresas: " + limites.empresasAtuais()
+                + (limites.limiteEmpresas() == null ? "/∞" : "/" + limites.limiteEmpresas())
+                + "   ·   Utilizadores: " + limites.utilizadoresAtuais()
+                + (limites.limiteUtilizadores() == null ? "/∞" : "/" + limites.limiteUtilizadores());
+        String avisoRelogio = limites.relogioValido() ? "" : "   ·   ⚠ " + limites.mensagemRelogio();
+
+        if (resumo.configurada()) {
+            editionValue.setText(safe(resumo.edicao(), "—") + "  ·  " + sufixoEstado);
+            editionDetail.setText(
+                    "Titular: " + safe(resumo.titular(), "—")
+                            + "   ·   Formato: " + safe(resumo.formato(), "—")
+                            + "   ·   Validade: " + (resumo.validade() == null
+                            ? "sem expiração"
+                            : resumo.validade().format(DATE_FMT))
+                            + "   ·   " + textoLimites
+                            + "   ·   Máquina: " + safe(resumo.fingerprintLocal(), "—")
+                            + avisoRelogio
+            );
+        } else {
+            editionValue.setText(resumo.edicao() + " (por omissão)");
+            editionDetail.setText("Nenhuma licença registada; aplica-se a edição por omissão.   ·   "
+                    + textoLimites + "   ·   Máquina: " + safe(resumo.fingerprintLocal(), "—")
+                    + avisoRelogio);
+        }
+    }
+
+    private void showEditionDialog() {
+        if (!hasEditPermission()) {
+            modalManager.alert(
+                    "Acesso negado",
+                    "Não possui permissão para gerir a edição do produto.",
+                    "warning",
+                    null
+            );
+            return;
+        }
+
+        Optional<LicencaEdicao> atual = licencaEdicaoService.licencaAtiva();
+        String edicaoInicial = atual.map(LicencaEdicao::getEdicao)
+                .orElse(LicencaEdicaoService.EDICAO_POR_OMISSAO);
+        String fingerprintLocal = licencaEdicaoService.fingerprintLocal();
+
+        VBox content = new VBox(14);
+        content.setPadding(new Insets(6));
+
+        VBox fingerprintSection = wizardSection(
+                "Identificação desta máquina",
+                "Forneça este código ao fornecedor caso a sua licença KB2 (Ed25519) seja vinculada a esta máquina."
+        );
+        TextField fpField = new TextField(fingerprintLocal);
+        fpField.setEditable(false);
+        HBox.setHgrow(fpField, Priority.ALWAYS);
+        Button btnCopyFp = new Button("Copiar", IconUtils.icon(Feather.COPY, 12));
+        btnCopyFp.getStyleClass().add("button-outlined");
+        btnCopyFp.setOnAction(e -> {
+            ClipboardContent clip = new ClipboardContent();
+            clip.putString(fingerprintLocal);
+            Clipboard.getSystemClipboard().setContent(clip);
+            btnCopyFp.setText("Copiado!");
+        });
+        HBox fpRow = new HBox(8, fpField, btnCopyFp);
+        fpRow.setAlignment(Pos.CENTER_LEFT);
+        fingerprintSection.getChildren().add(fpRow);
+
+        VBox edicaoSection = wizardSection(
+                "Ativação por chave assinada (KB2 / KB1) ou ficheiro .lic",
+                "Cole uma chave KB2 (Ed25519) ou legada KB1 (HMAC), ou carregue um ficheiro .lic emitido pelo fornecedor."
+        );
+
+        ComboBox<String> edicaoBox = new ComboBox<>(FXCollections.observableArrayList(
+                LicencaEdicaoService.EDICAO_STARTER,
+                LicencaEdicaoService.EDICAO_POS,
+                LicencaEdicaoService.EDICAO_PROFESSIONAL
+        ));
+        edicaoBox.setValue(edicaoInicial);
+        edicaoBox.setMaxWidth(Double.MAX_VALUE);
+
+        TextField titularField = new TextField(atual.map(l -> safe(l.getTitular(), "")).orElse(""));
+        titularField.setPromptText("Titular da licença (opcional)");
+
+        TextArea chaveField = new TextArea();
+        chaveField.setPromptText("Cole aqui a chave KB2... ou KB1... (opcional)");
+        chaveField.setWrapText(true);
+        chaveField.setPrefRowCount(3);
+
+        Label previewLabel = new Label("Nenhuma chave validada nesta sessão.");
+        previewLabel.setWrapText(true);
+        previewLabel.getStyleClass().add("kubata-licenses-policy-text");
+
+        Button btnLoadFile = new Button("Carregar ficheiro .lic", IconUtils.icon(Feather.UPLOAD, 12));
+        btnLoadFile.getStyleClass().add("button-outlined");
+        btnLoadFile.setOnAction(e -> {
+            FileChooser chooser = new FileChooser();
+            chooser.setTitle("Selecionar ficheiro de licença Kubata");
+            chooser.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("Ficheiros de licença (*.lic)", "*.lic"),
+                    new FileChooser.ExtensionFilter("Todos os ficheiros (*.*)", "*.*")
+            );
+            File ficheiro = chooser.showOpenDialog(content.getScene() != null ? content.getScene().getWindow() : null);
+            if (ficheiro != null) {
+                try {
+                    String conteudoLic = Files.readString(ficheiro.toPath(), StandardCharsets.UTF_8).trim();
+                    chaveField.setText(conteudoLic);
+                    atualizarPrevisualizacaoChave(conteudoLic, previewLabel, edicaoBox, titularField);
+                } catch (Exception ex) {
+                    modalManager.alert("Erro ao ler ficheiro", ex.getMessage(), "warning", null);
+                }
+            }
+        });
+
+        Button btnValidateKey = new Button("Validar chave", IconUtils.icon(Feather.SHIELD, 12));
+        btnValidateKey.getStyleClass().add("button-outlined");
+        btnValidateKey.setOnAction(e ->
+                atualizarPrevisualizacaoChave(chaveField.getText(), previewLabel, edicaoBox, titularField));
+
+        HBox keyActions = new HBox(8, btnLoadFile, btnValidateKey);
+        keyActions.setAlignment(Pos.CENTER_LEFT);
+
+        CheckBox semExpiracao = new CheckBox("Licença sem data de expiração");
+        DatePicker validadePicker = new DatePicker(atual.map(LicencaEdicao::getValidade).orElse(null));
+        validadePicker.setPrefWidth(180);
+
+        semExpiracao.setSelected(validadePicker.getValue() == null);
+        validadePicker.setDisable(semExpiracao.isSelected());
+        semExpiracao.selectedProperty().addListener((obs, old, selected) -> validadePicker.setDisable(selected));
+
+        edicaoSection.getChildren().addAll(
+                fieldLabel("Chave de licença (KB2 Ed25519 / KB1)", false),
+                chaveField,
+                keyActions,
+                previewLabel,
+                new Separator(),
+                fieldLabel("Edição do produto", true),
+                edicaoBox,
+                fieldLabel("Titular", false),
+                titularField,
+                fieldHint("Se introduzir uma chave assinada válida, a edição, titular, validade e módulos da chave têm prioridade."),
+                semExpiracao,
+                validadePicker
+        );
+
+        VBox modulosSection = wizardSection(
+                "Módulos licenciados",
+                "Marque os módulos disponíveis nesta edição. É aplicado à matriz da edição selecionada."
+        );
+
+        VBox modulosBox = new VBox(6);
+        Runnable carregarModulos = () -> {
+            modulosBox.getChildren().clear();
+            List<ModuloAtivo> modulosEdicao = licencaEdicaoService.modulosDaEdicao(edicaoBox.getValue());
+            if (modulosEdicao.isEmpty()) {
+                Label vazio = new Label("Sem módulos definidos para esta edição.");
+                vazio.getStyleClass().add("kubata-licenses-policy-text");
+                modulosBox.getChildren().add(vazio);
+                return;
+            }
+            for (ModuloAtivo modulo : modulosEdicao) {
+                CheckBox check = new CheckBox(safe(modulo.getCodigoModulo(), "—"));
+                check.setSelected(Boolean.TRUE.equals(modulo.getAtivo()));
+                check.setUserData(modulo.getCodigoModulo());
+                modulosBox.getChildren().add(check);
+            }
+        };
+        carregarModulos.run();
+        edicaoBox.valueProperty().addListener((obs, old, value) -> carregarModulos.run());
+        modulosSection.getChildren().add(modulosBox);
+
+        Button cancel = new Button("Cancelar", IconUtils.icon(Feather.X, 12));
+        cancel.getStyleClass().add("button-outlined");
+        cancel.setOnAction(e -> modalManager.hideModal());
+
+        Button aplicar = new Button("Guardar edição", IconUtils.icon(Feather.CHECK, 12));
+        aplicar.getStyleClass().add("button-primary");
+        aplicar.setOnAction(e -> aplicarEdicao(
+                edicaoBox, titularField, chaveField, semExpiracao, validadePicker, modulosBox));
+
+        HBox footer = new HBox(8, new Pane(), cancel, aplicar);
+        HBox.setHgrow(footer.getChildren().get(0), Priority.ALWAYS);
+        footer.setAlignment(Pos.CENTER_LEFT);
+
+        content.getChildren().addAll(fingerprintSection, edicaoSection, new Separator(), modulosSection, footer);
+
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+
+        modalManager.showModal(
+                scroll,
+                new ModalManager.ModalConfig()
+                        .size(680, 680)
+                        .minSize(580, 540)
+                        .title("Central de edição e ativação de licença")
+                        .icon(Feather.SLIDERS)
+        );
+    }
+
+    private void atualizarPrevisualizacaoChave(String chave,
+                                               Label previewLabel,
+                                               ComboBox<String> edicaoBox,
+                                               TextField titularField) {
+        LicencaChaveV2.ResultadoValidacao res = licencaEdicaoService.validarChaveDetalhada(chave, LocalDate.now());
+        if (!res.valida() || res.payload() == null) {
+            previewLabel.setText("✗ " + safe(res.motivo(), "Chave inválida."));
+            previewLabel.setStyle("-fx-text-fill: #c62828; -fx-font-weight: bold;");
+            return;
+        }
+        LicencaChaveV2.LicencaPayload p = res.payload();
+        edicaoBox.setValue(p.edicao());
+        if (p.titular() != null && !p.titular().isBlank()) {
+            titularField.setText(p.titular());
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("✓ Chave ").append(res.formato()).append(" válida · Edição: ").append(p.edicao());
+        if (p.titular() != null && !p.titular().isBlank()) sb.append(" · Titular: ").append(p.titular());
+        if (p.nif() != null) sb.append(" · NIF: ").append(p.nif());
+        sb.append(" · Validade: ").append(p.validade() == null ? "Perpétua" : p.validade().format(DATE_FMT));
+        if (!p.modulos().isEmpty()) sb.append(" · Módulos: ").append(String.join(", ", p.modulos()));
+        if (p.limiteEmpresas() != null) sb.append(" · Máx. empresas: ").append(p.limiteEmpresas());
+        if (p.limiteUtilizadores() != null) sb.append(" · Máx. utilizadores: ").append(p.limiteUtilizadores());
+        previewLabel.setText(sb.toString());
+        previewLabel.setStyle("-fx-text-fill: #2e7d32; -fx-font-weight: bold;");
+    }
+
+    private void aplicarEdicao(ComboBox<String> edicaoBox,
+                               TextField titularField,
+                               TextArea chaveField,
+                               CheckBox semExpiracao,
+                               DatePicker validadePicker,
+                               VBox modulosBox) {
+        String edicao = edicaoBox.getValue();
+        String titular = titularField.getText() == null ? "" : titularField.getText().trim();
+        String chave = chaveField.getText() == null ? "" : chaveField.getText().trim();
+        LocalDate validade = semExpiracao.isSelected() ? null : validadePicker.getValue();
+
+        if (chave.isBlank() && !semExpiracao.isSelected() && validade == null) {
+            modalManager.alert(
+                    "Validade obrigatória",
+                    "Seleccione uma data de expiração ou marque a opção 'sem data de expiração'.",
+                    "warning",
+                    null
+            );
+            return;
+        }
+
+        boolean chaveDefineModulos = false;
+        if (!chave.isBlank()) {
+            LicencaChaveV2.ResultadoValidacao res = licencaEdicaoService.validarChaveDetalhada(chave, LocalDate.now());
+            if (!res.valida() || res.payload() == null) {
+                modalManager.alert(
+                        "Chave inválida",
+                        safe(res.motivo(), "A chave de licença introduzida é inválida ou expirou."),
+                        "warning",
+                        null
+                );
+                return;
+            }
+            edicao = res.payload().edicao();
+            chaveDefineModulos = !res.payload().modulos().isEmpty();
+        }
+
+        List<ModuloAtivo> toggles = new ArrayList<>();
+        for (Node node : modulosBox.getChildren()) {
+            if (node instanceof CheckBox check && check.getUserData() instanceof String codigo) {
+                ModuloAtivo flag = new ModuloAtivo();
+                flag.setCodigoModulo(codigo);
+                flag.setAtivo(check.isSelected());
+                toggles.add(flag);
+            }
+        }
+
+        final String edicaoAplicar = edicao;
+        final boolean aplicarTogglesManuais = !chaveDefineModulos;
+
+        persistenceService.executeAsync(
+                () -> {
+                    if (!chave.isBlank()) {
+                        licencaEdicaoService.ativarComChave(chave, LocalDate.now());
+                    } else {
+                        licencaEdicaoService.definirEdicao(
+                                edicaoAplicar, titular.isBlank() ? null : titular, null, validade);
+                    }
+                    if (aplicarTogglesManuais) {
+                        for (ModuloAtivo flag : toggles) {
+                            licencaEdicaoService.definirModuloAtivo(
+                                    edicaoAplicar, flag.getCodigoModulo(), Boolean.TRUE.equals(flag.getAtivo()));
+                        }
+                    }
+                },
+                "LICENCA_EDICAO",
+                "LICENCA_EDICAO",
+                "Alteração da edição activa do produto",
+                () -> Platform.runLater(() -> {
+                    modalManager.hideModal();
+                    reload();
+                    modalManager.success(
+                            "Edição actualizada",
+                            "A edição activa do produto foi actualizada com sucesso."
+                    );
+                })
+        );
     }
 
     private void showLicenseDetails(ModuloSistema module) {

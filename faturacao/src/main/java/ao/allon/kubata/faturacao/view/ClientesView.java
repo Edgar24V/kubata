@@ -451,7 +451,7 @@ public class ClientesView extends BorderPane {
                 if (p.length > 4) c.setEndereco(p[4]);
                 if (p.length > 5) c.setProvincia(p[5]);
                 if (p.length > 6) c.setMunicipio(p[6]);
-                c.setTipo(p.length > 7 && !p[7].isBlank() ? tryEnum(p[7]) : TipoCliente.PARTICULAR);
+                c.setTipo(p.length > 7 && !p[7].isBlank() ? tryEnum(p[7]) : TipoCliente.CONSUMIDOR_FINAL);
                 if (p.length > 8) c.setCategoriaCliente(p[8]);
                 if (p.length > 9 && !p[9].isBlank()) {
                     try { c.setLimiteCredito(new java.math.BigDecimal(p[9].replace(",","."))); }
@@ -472,7 +472,7 @@ public class ClientesView extends BorderPane {
     //  UTILITÁRIOS
     // ══════════════════════════════════════════════════════════════════════════
     private static TipoCliente tryEnum(String s) {
-        try { return TipoCliente.valueOf(s); } catch (Exception e) { return TipoCliente.PARTICULAR; }
+        try { return TipoCliente.valueOf(s); } catch (Exception e) { return TipoCliente.CONSUMIDOR_FINAL; }
     }
     private static String safe(String s)    { return s == null ? "" : s; }
     private static String safeStr(String s) { return s == null ? "" : s; }

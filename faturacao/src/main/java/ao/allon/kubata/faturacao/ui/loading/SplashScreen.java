@@ -79,8 +79,7 @@ public class SplashScreen {
         
         Scene scene = new Scene(root, width, height);
         scene.setFill(Color.TRANSPARENT);
-        scene.getStylesheets().add(Objects.requireNonNull(
-            getClass().getResource("/styles/splash-screen.css")).toExternalForm());
+        ao.allon.kubata.faturacao.ui.util.ThemeManager.applySceneTheme(scene);
         
         splashStage.setScene(scene);
         splashStage.centerOnScreen();

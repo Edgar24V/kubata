@@ -123,6 +123,26 @@ public class CaixaService {
         registrarMovimento(caixa, TipoMovimento.VENDA, valor, "Venda PDV", metodo);
     }
 
+    /**
+     * Regista a entrada de uma venda no caixa aberto, se existir.
+     *
+     * <p>Diferente de {@link #registrarVenda(BigDecimal, MetodoPagamento)}, não
+     * falha quando não há caixa aberto: devolve {@code false} e o movimento é
+     * ignorado. É usado pelos listeners de integração automática (Tesouraria)
+     * para documentos de entrada imediata (fatura-recibo/venda a dinheiro).</p>
+     *
+     * @return {@code true} se o movimento foi registado no caixa aberto
+     */
+    @Transactional
+    public boolean registrarVendaSeCaixaAberto(BigDecimal valor, MetodoPagamento metodo) {
+        Optional<Caixa> caixaAberto = findCaixaAberto();
+        if (caixaAberto.isEmpty()) {
+            return false;
+        }
+        registrarMovimento(caixaAberto.get(), TipoMovimento.VENDA, valor, "Venda PDV", metodo);
+        return true;
+    }
+
     @Transactional
     public void registrarSangria(BigDecimal valor, String motivo) {
         exigir("CAIXA", "Editar");

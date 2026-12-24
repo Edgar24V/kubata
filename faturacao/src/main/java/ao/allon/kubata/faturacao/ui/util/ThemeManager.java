@@ -21,4 +21,12 @@ public final class ThemeManager {
     public static void applySceneTheme(Scene scene) {
         ao.allon.kubata.core.ui.theme.ThemeManager.applyTheme(scene);
     }
+
+    /**
+     * Aplica a pele visual do Kubata a um nó (por exemplo, um {@code DialogPane})
+     * cuja cena não passe por {@link #applySceneTheme(Scene)}.
+     */
+    public static void applyTheme(javafx.scene.Parent node) {
+        ao.allon.kubata.core.ui.theme.ThemeManager.applyTheme(node);
+    }
 }

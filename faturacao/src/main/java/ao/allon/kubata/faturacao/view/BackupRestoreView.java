@@ -301,45 +301,36 @@ public class BackupRestoreView extends VBox {
             return;
         }
 
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-        confirm.setTitle("Restaurar Backup");
-        confirm.setHeaderText("Confirma a restauração?");
-        confirm.setContentText("Isso substituirá todos os dados atuais pelo backup de " +
-            backup.getStartTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")) +
-            ".\n\nATENÇÃO: Esta ação é irreversível!");
+        AlertUtils.showConfirm(
+                "Restaurar Backup",
+                "Isso substituirá todos os dados atuais pelo backup de "
+                        + backup.getStartTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+                        + ".\n\nATENÇÃO: Esta ação é irreversível!",
+                () -> {
+                    lblStatus.setText("Restaurando...");
+                    progressBar.setVisible(true);
+                    progressBar.setProgress(-1);
 
-        Optional<ButtonType> result = confirm.showAndWait();
-        if (result.isPresent() && result.get() == ButtonType.OK) {
-            lblStatus.setText("Restaurando...");
-            progressBar.setVisible(true);
-            progressBar.setProgress(-1);
-
-            new Thread(() -> {
-                try {
-                    backupService.restoreBackup(backup.getId(), System.getProperty("user.name"));
-                    Platform.runLater(() -> {
-                        progressBar.setVisible(false);
-                        lblStatus.setText("Concluído");
-                        loadData();
-                        
-                        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                        alert.setTitle("Sucesso");
-                        alert.setHeaderText("Restauração concluída com sucesso!");
-                        alert.setContentText("O sistema precisa ser reiniciado para aplicar todas as alterações e limpar o cache de dados.\n\nO aplicativo será encerrado agora.");
-                        alert.showAndWait();
-                        
-                        Platform.exit();
-                        System.exit(0);
-                    });
-                } catch (Exception e) {
-                    Platform.runLater(() -> {
-                        progressBar.setVisible(false);
-                        lblStatus.setText("Erro");
-                        AlertUtils.showExceptionAlert("Erro", "Falha na restauração", e);
-                    });
-                }
-            }).start();
-        }
+                    new Thread(() -> {
+                        try {
+                            backupService.restoreBackup(backup.getId(), System.getProperty("user.name"));
+                            Platform.runLater(() -> {
+                                progressBar.setVisible(false);
+                                lblStatus.setText("Concluído");
+                                loadData();
+                                AlertUtils.showModalMessageAndExit(
+                                        "Restauração concluída com sucesso!",
+                                        "O sistema precisa ser reiniciado para aplicar todas as alterações e limpar o cache de dados.\n\nO aplicativo será encerrado agora.");
+                            });
+                        } catch (Exception e) {
+                            Platform.runLater(() -> {
+                                progressBar.setVisible(false);
+                                lblStatus.setText("Erro");
+                                AlertUtils.showExceptionAlert("Erro", "Falha na restauração", e);
+                            });
+                        }
+                    }).start();
+                });
     }
 
     private void downloadBackup(BackupRecord backup) {
@@ -348,21 +339,19 @@ public class BackupRestoreView extends VBox {
     }
 
     private void deleteBackup(BackupRecord backup) {
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-        confirm.setTitle("Excluir Backup");
-        confirm.setHeaderText("Confirma a exclusão?");
-        confirm.setContentText("Backup de " + backup.getStartTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
-
-        Optional<ButtonType> result = confirm.showAndWait();
-        if (result.isPresent() && result.get() == ButtonType.OK) {
-            try {
-                backupService.deleteBackup(backup.getId());
-                loadData();
-                AlertUtils.showInfoAlert("Sucesso", "Backup excluído com sucesso.");
-            } catch (Exception e) {
-                AlertUtils.showExceptionAlert("Erro", "Falha ao excluir backup", e);
-            }
-        }
+        AlertUtils.showConfirm(
+                "Excluir Backup",
+                "Confirma a exclusão do backup de "
+                        + backup.getStartTime().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")) + "?",
+                () -> {
+                    try {
+                        backupService.deleteBackup(backup.getId());
+                        loadData();
+                        AlertUtils.showInfoAlert("Sucesso", "Backup excluído com sucesso.");
+                    } catch (Exception e) {
+                        AlertUtils.showExceptionAlert("Erro", "Falha ao excluir backup", e);
+                    }
+                });
     }
 
     private String formatBytes(long bytes) {

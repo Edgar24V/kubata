@@ -646,9 +646,9 @@ public class MapaImpostosView extends BorderPane {
             for (LinhaIsencao i : isencoes) {
                 out.printf("%s;%s;%s%n", i.getCodigo(), i.getMotivo(), i.getBase());
             }
-            new Alert(Alert.AlertType.INFORMATION, "CSV exportado com sucesso.").showAndWait();
+            ao.allon.kubata.faturacao.ui.util.AlertUtils.showInfoAlert("Exportação CSV", "CSV exportado com sucesso.");
         } catch (Exception ex) {
-            new Alert(Alert.AlertType.ERROR, "Falha ao exportar CSV: " + ex.getMessage()).showAndWait();
+            ao.allon.kubata.faturacao.ui.util.AlertUtils.showError("Erro na Exportação", "Falha ao exportar CSV: " + ex.getMessage());
         }
     }
 }

@@ -31,6 +31,9 @@ public class EmpresaSetupService {
     private final ExercicioFiscalRepository exercicioFiscalRepository;
     private final ParametroSistemaRepository parametroSistemaRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ao.allon.kubata.core.license.LicencaLimitesService licencaLimitesService;
+
     public EmpresaSetupService(EmpresaRepository empresaRepository,
                                ExercicioFiscalRepository exercicioFiscalRepository,
                                ParametroSistemaRepository parametroSistemaRepository) {
@@ -49,6 +52,10 @@ public class EmpresaSetupService {
                                      Map<String, String> parameters,
                                      String updatedBy) {
         validateEmpresa(empresa);
+
+        if (licencaLimitesService != null && empresa.getId() == null && empresa.getAtiva()) {
+            licencaLimitesService.exigirPodeCriarEmpresa();
+        }
 
         String nif = NifUtils.normalize(empresa.getNif());
         empresa.setNif(nif);
@@ -125,6 +132,10 @@ public class EmpresaSetupService {
 
         if (empresa.getAtiva() == activa) {
             return empresa;
+        }
+
+        if (activa && licencaLimitesService != null) {
+            licencaLimitesService.exigirPodeCriarEmpresa();
         }
 
         if (!activa && empresaRepository.countByAtivaTrue() <= 1) {

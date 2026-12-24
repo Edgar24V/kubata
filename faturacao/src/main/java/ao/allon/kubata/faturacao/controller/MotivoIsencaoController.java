@@ -133,21 +133,19 @@ public class MotivoIsencaoController {
             return;
         }
 
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
-        confirm.setTitle("Confirmação");
-        confirm.setHeaderText("Excluir Motivo de Isenção");
-        confirm.setContentText("Tem certeza que deseja excluir este motivo?");
-
-        if (confirm.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
-            try {
-                service.delete(motivoSelecionado.getId());
-                mostrarAlerta(Alert.AlertType.INFORMATION, "Sucesso", "Motivo excluído com sucesso!");
-                limparFormulario();
-                carregarDados();
-            } catch (Exception e) {
-                mostrarAlerta(Alert.AlertType.ERROR, "Erro", "Erro ao excluir: " + e.getMessage());
-            }
-        }
+        ao.allon.kubata.faturacao.ui.util.AlertUtils.showConfirm(
+                "Excluir Motivo de Isenção",
+                "Tem certeza que deseja excluir este motivo?",
+                () -> {
+                    try {
+                        service.delete(motivoSelecionado.getId());
+                        mostrarAlerta(Alert.AlertType.INFORMATION, "Sucesso", "Motivo excluído com sucesso!");
+                        limparFormulario();
+                        carregarDados();
+                    } catch (Exception e) {
+                        mostrarAlerta(Alert.AlertType.ERROR, "Erro", "Erro ao excluir: " + e.getMessage());
+                    }
+                });
     }
 
     @FXML
@@ -179,10 +177,10 @@ public class MotivoIsencaoController {
     }
 
     private void mostrarAlerta(Alert.AlertType type, String title, String content) {
-        Alert alert = new Alert(type);
-        alert.setTitle(title);
-        alert.setHeaderText(null);
-        alert.setContentText(content);
-        alert.showAndWait();
+        switch (type) {
+            case ERROR -> ao.allon.kubata.faturacao.ui.util.AlertUtils.showError(title, content);
+            case WARNING -> ao.allon.kubata.faturacao.ui.util.AlertUtils.showWarning(title, content);
+            default -> ao.allon.kubata.faturacao.ui.util.AlertUtils.showInfoAlert(title, content);
+        }
     }
 }

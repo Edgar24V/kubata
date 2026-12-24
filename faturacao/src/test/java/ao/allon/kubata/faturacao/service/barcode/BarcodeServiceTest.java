@@ -38,11 +38,11 @@ class BarcodeServiceTest {
         );
 
         String formatted = agtService.formatQRCodeData("123456789", data);
-        
-        // Verifica se contém os elementos essenciais
-        Assertions.assertTrue(formatted.contains("H:HASH"));
-        Assertions.assertTrue(formatted.contains("T:1000.50"));
-        Assertions.assertTrue(formatted.contains("N:999999999"));
+
+        // Formato real: NIF;NIF_Cliente;TipoDoc;NumDoc;Data;Total;Hash (separado por ';')
+        Assertions.assertTrue(formatted.contains("HASH_BASE64_STRING_EXAMPLE"));
+        Assertions.assertTrue(formatted.contains("1000.50"));
+        Assertions.assertTrue(formatted.contains("999999999"));
     }
 
     @Test
