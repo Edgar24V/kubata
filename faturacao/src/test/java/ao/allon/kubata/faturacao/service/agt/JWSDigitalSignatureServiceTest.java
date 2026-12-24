@@ -10,6 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class JWSDigitalSignatureServiceTest {
 
+    private MockEnvironment ambienteProd() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        return environment;
+    }
+
     @Test
     void bloqueiaAssinaturaDeDesenvolvimentoEmProducaoSemCertificado() {
         JWSDigitalSignatureService service = new JWSDigitalSignatureService();
