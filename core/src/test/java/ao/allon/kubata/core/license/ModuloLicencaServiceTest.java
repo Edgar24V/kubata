@@ -101,6 +101,12 @@ class ModuloLicencaServiceTest {
         assertFalse(servicoProd.isAtivo("FINANCEIRO"));
     }
 
+    private MockEnvironment ambienteProd() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        return environment;
+    }
+
     private ModuloLicencaService servicoProd() {
         return servicoProd(null);
     }
