@@ -141,6 +141,9 @@ public class LicencaEdicaoService {
         LicencaChaveV2.EstadoLicenca estado;
         if (l.getValidade() != null && l.getValidade().isBefore(referencia)) {
             estado = LicencaChaveV2.EstadoLicenca.EXPIRADA;
+        } else if (isProduction()
+                && (chave == null || !chave.trim().startsWith(LicencaChaveV2.PREFIXO + "."))) {
+            estado = LicencaChaveV2.EstadoLicenca.INVALIDA;
         } else if (dias != null && dias <= 30) {
             estado = LicencaChaveV2.EstadoLicenca.A_EXPIRAR;
         } else {
