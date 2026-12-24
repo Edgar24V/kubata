@@ -4,11 +4,15 @@ import ao.allon.kubata.core.domain.ModuloSistema;
 import ao.allon.kubata.core.repository.LicencaEdicaoRepository;
 import ao.allon.kubata.core.repository.ModuloAtivoRepository;
 import ao.allon.kubata.core.repository.ModuloSistemaRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.Arrays;
+import java.util.Locale;
 
 /**
  * Ponto único de verificação de licenciamento modular.
@@ -34,6 +38,12 @@ public class ModuloLicencaService {
     private final ModuloSistemaRepository moduloSistemaRepository;
     private final LicencaEdicaoRepository licencaEdicaoRepository;
     private final ModuloAtivoRepository moduloAtivoRepository;
+
+    @Autowired(required = false)
+    private LicencaEdicaoService licencaEdicaoService;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     public ModuloLicencaService(ModuloSistemaRepository moduloSistemaRepository,
                                 LicencaEdicaoRepository licencaEdicaoRepository,
@@ -94,9 +104,30 @@ public class ModuloLicencaService {
         if (licenca.getValidade() != null && licenca.getValidade().isBefore(LocalDate.now())) {
             return false;
         }
+
+        if (isProduction()) {
+            String chave = licenca.getChaveLicenca();
+            if (chave == null || !chave.trim().startsWith(LicencaChaveV2.PREFIXO + ".")
+                    || licencaEdicaoService == null) {
+                return false;
+            }
+            LicencaChaveV2.ResultadoValidacao validacao =
+                    licencaEdicaoService.validarChaveDetalhada(chave, LocalDate.now());
+            if (!validacao.valida() || validacao.payload() == null
+                    || !licenca.getEdicao().equalsIgnoreCase(validacao.payload().edicao())
+                    || !validacao.payload().modulos().contains(codigoModulo.trim().toUpperCase(Locale.ROOT))) {
+                return false;
+            }
+        }
+
         return moduloAtivoRepository
                 .findByEdicaoAndCodigoModuloIgnoreCase(licenca.getEdicao(), codigoModulo)
                 .map(moduloAtivo -> Boolean.TRUE.equals(moduloAtivo.getAtivo()))
                 .orElse(false);
+    }
+
+    private boolean isProduction() {
+        return environment != null
+                && Arrays.stream(environment.getActiveProfiles()).anyMatch("prod"::equalsIgnoreCase);
     }
 }
