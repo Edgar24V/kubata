@@ -1775,16 +1775,14 @@ public class InventarioView extends BorderPane {
             }
         });
 
-        root.getChildren().addAll(resumo, table);
+        root.getChildren().addAll(resumo, table, btnExport);
         
-        var builder = modalService.create()
+        modalService.create()
                 .title("Relatório de Baixo Estoque")
                 .content(root)
                 .autoSize()
-                .withCancelButton("Fechar");
-        
-        builder.getModal().getFooter().getChildren().add(0, btnExport);
-        builder.buildAndShow();
+                .withCancelButton("Fechar")
+                .buildAndShow();
     }
     private void showValidadesProximasDialog() {
         VBox root = new VBox(15);
@@ -1862,16 +1860,14 @@ public class InventarioView extends BorderPane {
             }
         });
 
-        root.getChildren().addAll(resumo, table);
+        root.getChildren().addAll(resumo, table, btnExport);
         
-        var builder = modalService.create()
+        modalService.create()
                 .title("Validades Próximas")
                 .content(root)
                 .autoSize()
-                .withCancelButton("Fechar");
-        
-        builder.getModal().getFooter().getChildren().add(0, btnExport);
-        builder.buildAndShow();
+                .withCancelButton("Fechar")
+                .buildAndShow();
     }
     private void showDetalhesStockDialog(Produto produto) {
         VBox root = new VBox(15);

@@ -150,15 +150,13 @@ public class FaturasController {
             FXMLLoader loader = new FXMLLoader(novaFaturaFxml.getURL());
             loader.setControllerFactory(applicationContext::getBean);
             Parent root = loader.load();
-            
-            Stage stage = new Stage();
-            stage.setTitle("Nova Fatura");
-            stage.initModality(Modality.APPLICATION_MODAL);
-            Scene scene = new Scene(root);
-            ao.allon.kubata.faturacao.ui.util.ThemeManager.applySceneTheme(scene);
-            stage.setScene(scene);
-            stage.showAndWait();
-            
+            AlertUtils.showModalContent(
+                    "Nova Fatura",
+                    null,
+                    root,
+                    900,
+                    680
+            );
             carregarFaturas();
             
         } catch (Exception e) {

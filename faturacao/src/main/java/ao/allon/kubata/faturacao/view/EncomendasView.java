@@ -510,19 +510,8 @@ public class EncomendasView extends VBox {
                 }
             }, null);
         } else {
-            ChoiceDialog<TipoDocumento> dialog = new ChoiceDialog<>(TipoDocumento.FATURA, opcoes);
-            dialog.setTitle("Converter Encomenda");
-            dialog.setHeaderText("Converter Encomenda " + f.getNumero());
-            dialog.setContentText("Escolha o documento de destino:");
-            dialog.showAndWait().ifPresent(tipo -> {
-                try {
-                    faturaService.converterEncomendaEmFatura(f.getId(), tipo);
-                    AlertUtils.showInfoAlert("Sucesso", "Encomenda convertida em " + tipo.getDescricao() + " (rascunho).");
-                    refreshAsync();
-                } catch (Exception ex) {
-                    AlertUtils.showExceptionAlert("Erro", "Falha ao converter encomenda.", ex);
-                }
-            });
+            AlertUtils.showWarning("Converter Encomenda",
+                    "O ModalManager não está disponível nesta vista.");
         }
     }
 }

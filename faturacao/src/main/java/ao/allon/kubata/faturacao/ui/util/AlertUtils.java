@@ -30,13 +30,12 @@ public final class AlertUtils {
     private AlertUtils() {
         throw new UnsupportedOperationException("Utility class");
     }
+    public static void initialize(ModalManager modalManager) {
+        MODAL_MANAGER.set(modalManager);
+    }
 
     public static void initialize(ModalService modalService) {
         MODAL_SERVICE.set(modalService);
-    }
-
-    public static void initialize(ModalManager modalManager) {
-        MODAL_MANAGER.set(modalManager);
     }
 
     public static ModalManager getModalManager() {

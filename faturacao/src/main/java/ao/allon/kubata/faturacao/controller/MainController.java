@@ -222,12 +222,13 @@ public class MainController {
 
     public Parent createView() {
         mainView = new MainView(this, sessionManager, empresaService, stage);
-        modalService.initialize(mainView.getRootPane());
         if (modalManager != null) {
             modalManager.setRoot(mainView.getRootPane());
+            modalService.initialize(mainView.getRootPane(), modalManager);
             AlertUtils.initialize(modalManager);
+        } else {
+            modalService.initialize(mainView.getRootPane());
         }
-        AlertUtils.initialize(modalService);
         showDashboard();
         return mainView;
     }

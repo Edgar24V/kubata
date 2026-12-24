@@ -4,7 +4,6 @@ import ao.allon.kubata.core.exception.AppBusinessException;
 import ao.allon.kubata.core.exception.SessionExpiredException;
 import javafx.application.Platform;
 import ao.allon.kubata.faturacao.ui.util.AlertUtils;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.GridPane;

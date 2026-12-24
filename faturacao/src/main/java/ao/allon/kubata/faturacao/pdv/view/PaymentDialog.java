@@ -1,8 +1,6 @@
 package ao.allon.kubata.faturacao.pdv.view;
 
 import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
-import ao.allon.kubata.faturacao.ui.modal.CustomModal;
-import ao.allon.kubata.faturacao.ui.modal.ModalBuilder;
 import ao.allon.kubata.faturacao.ui.modal.ModalService;
 import ao.allon.kubata.faturacao.ui.util.AlertUtils;
 import ao.allon.kubata.faturacao.ui.util.IconUtils;
@@ -380,26 +378,18 @@ public class PaymentDialog extends BorderPane {
     }
     
     private void openSplitPayment() {
-        final CustomModal[] splitModalRef = new CustomModal[1];
-        
-        Runnable closeSplitAction = () -> {
-            if (splitModalRef[0] != null) {
-                splitModalRef[0].hide();
-            }
-        };
+        Runnable closeSplitAction = modalService::hideModal;
 
         SplitPaymentDialog dialog = new SplitPaymentDialog(totalAmount, (payments) -> {
-            this.onConfirm.accept(payments);
             closeSplitAction.run();
+            this.onConfirm.accept(payments);
             this.onCancel.run();
         }, closeSplitAction);
 
-        ModalBuilder builder = modalService.create()
+        modalService.create()
             .title("Pagamento Misto / Dividir Conta")
             .content(dialog)
-            .autoSize();
-            
-        splitModalRef[0] = builder.getModal();
-        builder.buildAndShow();
+            .size(600, 560)
+            .buildAndShow();
     }
 }

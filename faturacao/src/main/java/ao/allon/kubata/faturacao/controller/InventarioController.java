@@ -353,15 +353,13 @@ public class InventarioController {
             FXMLLoader loader = new FXMLLoader(categoriasFxml.getURL());
             loader.setControllerFactory(applicationContext::getBean);
             Parent root = loader.load();
-            
-            Stage stage = new Stage();
-            stage.setTitle("Gestão de Categorias");
-            Scene scene = new Scene(root, 600, 400);
-            ao.allon.kubata.faturacao.ui.util.ThemeManager.applySceneTheme(scene);
-            stage.setScene(scene);
-            stage.initModality(Modality.APPLICATION_MODAL);
-            stage.showAndWait();
-            
+            AlertUtils.showModalContent(
+                    "Gestão de Categorias",
+                    null,
+                    root,
+                    600,
+                    400
+            );
             // Recarregar produtos para atualizar nomes de categorias se necessário
             carregarProdutos();
             

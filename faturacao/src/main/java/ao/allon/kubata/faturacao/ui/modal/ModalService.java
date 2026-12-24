@@ -3,29 +3,34 @@ package ao.allon.kubata.faturacao.ui.modal;
 import javafx.scene.layout.StackPane;
 import org.springframework.stereotype.Service;
 
-import java.util.Objects;
-
 @Service
 public class ModalService {
 
-    private StackPane rootPane;
+    private ModalManager modalManager;
 
     public void initialize(StackPane rootPane) {
-        this.rootPane = rootPane;
+        if (modalManager == null) {
+            modalManager = new ModalManager();
+        }
+        modalManager.setRoot(rootPane);
+    }
+
+    public void initialize(StackPane rootPane, ModalManager modalManager) {
+        this.modalManager = modalManager;
+        this.modalManager.setRoot(rootPane);
     }
 
     public ModalBuilder create() {
-        if (rootPane == null) {
-            throw new IllegalStateException("ModalService não foi inicializado. Chame initialize(rootPane) primeiro.");
+        if (modalManager == null) {
+            throw new IllegalStateException("ModalService não foi inicializado.");
         }
-        return new ModalBuilder(this, rootPane);
+        return new ModalBuilder(modalManager);
     }
 
-    void show(CustomModal modal) {
-        if (!rootPane.getChildren().contains(modal)) {
-            ao.allon.kubata.faturacao.ui.util.ThemeManager.applyTheme(modal);
-            rootPane.getChildren().add(modal);
+    public void hideModal() {
+        if (modalManager == null) {
+            throw new IllegalStateException("ModalService não foi inicializado.");
         }
-        modal.show();
+        modalManager.hideModal();
     }
 }

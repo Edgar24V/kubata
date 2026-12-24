@@ -722,29 +722,15 @@ public class PdvController {
             AlertUtils.showErrorAlert("Erro", "Total inválido para pagamento.");
             return;
         }
-        // O diálogo agora precisa do modalService para criar modais de erro internos,
-        // e de uma ação para quando ele for cancelado.
-        // A ação de cancelamento é tratada pelo próprio CustomModal, então passamos uma ação vazia.
-        final ao.allon.kubata.faturacao.ui.modal.CustomModal[] modalRef = new ao.allon.kubata.faturacao.ui.modal.CustomModal[1];
-        
         PaymentDialog dialog = new PaymentDialog(total, (pagamentos) -> {
             processarPagamento(pagamentos);
-            if (modalRef[0] != null) {
-                modalRef[0].hide();
-            }
-        }, modalService, () -> {
-            if (modalRef[0] != null) {
-                modalRef[0].hide();
-            }
-        });
-        
-        ao.allon.kubata.faturacao.ui.modal.ModalBuilder builder = modalService.create()
+        }, modalService, modalService::hideModal);
+
+        modalService.create()
             .title("Pagamento")
             .content(dialog)
-            .autoSize();
-            
-        modalRef[0] = builder.getModal();
-        builder.buildAndShow();
+            .size(1100, 720)
+            .buildAndShow();
     }
     
     public void finalizarVenda(java.util.Map<MetodoPagamento, BigDecimal> pagamentosMap) {
