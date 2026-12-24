@@ -40,6 +40,12 @@ class LicencaEdicaoServiceTest {
         service = new LicencaEdicaoService(licencaEdicaoRepository, moduloAtivoRepository, SEGREDO);
     }
 
+    private MockEnvironment ambienteProd() {
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        return environment;
+    }
+
     @Test
     void edicaoAtivaDevolveOmissoQuandoSemLicenca() {
         when(licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()).thenReturn(Optional.empty());
