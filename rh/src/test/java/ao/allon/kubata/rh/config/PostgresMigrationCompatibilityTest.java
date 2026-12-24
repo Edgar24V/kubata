@@ -78,7 +78,7 @@ class PostgresMigrationCompatibilityTest {
         String marker = "CREATE TABLE IF NOT EXISTS " + tableName + " (";
         int start = sql.indexOf(marker);
         assertTrue(start >= 0, "Missing table definition: " + tableName);
-        int end = sql.indexOf("\\n);", start);
+        int end = sql.indexOf(");", start);
         assertTrue(end >= 0, "Unterminated table definition: " + tableName);
         return sql.substring(start, end);
     }
