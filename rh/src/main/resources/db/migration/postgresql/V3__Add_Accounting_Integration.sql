@@ -21,12 +21,12 @@ ALTER TABLE rh_cargos RENAME COLUMN ativo TO active;
 
 ALTER TABLE rh_colaboradores RENAME COLUMN data_criacao TO created_at;
 ALTER TABLE rh_colaboradores RENAME COLUMN data_actualizacao TO updated_at;
-ALTER TABLE rh_colaboradores ADD COLUMN active BOOLEAN DEFAULT TRUE;
+ALTER TABLE rh_colaboradores ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE rh_colaboradores ADD COLUMN salario_base NUMERIC(19,2);
 
 ALTER TABLE rh_contratos RENAME COLUMN data_criacao TO created_at;
 ALTER TABLE rh_contratos RENAME COLUMN data_actualizacao TO updated_at;
-ALTER TABLE rh_contratos ADD COLUMN active BOOLEAN DEFAULT TRUE;
+ALTER TABLE rh_contratos ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- Contas de integração RH, inseridas sem duplicar códigos já existentes no PGC.
 INSERT INTO plano_contas (codigo, descricao, classe, natureza, nivel, movimento, conta_pai_id)
