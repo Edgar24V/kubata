@@ -1,7 +1,9 @@
 package ao.allon.kubata.faturacao.service.agt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
@@ -12,6 +14,7 @@ import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.util.Base64;
+import java.util.Arrays;
 
 /**
  * Serviço de Assinatura Digital JWS para conformidade com Decreto 683/25
@@ -37,6 +40,9 @@ public class JWSDigitalSignatureService {
     private PrivateKey privateKey;
     private X509Certificate certificate;
 
+    @Autowired(required = false)
+    private Environment environment;
+
     public JWSDigitalSignatureService() {
         this.objectMapper = new ObjectMapper();
     }
@@ -59,6 +65,11 @@ public class JWSDigitalSignatureService {
         try {
             // Verificar se temos configuração válida
             if (!isConfigured()) {
+                if (isProduction()) {
+                    throw new IllegalStateException(
+                            "Certificado fiscal/assinatura oficial não configurado. Assinatura de desenvolvimento bloqueada."
+                    );
+                }
                 return generateDevelopmentSignature(documentNumber, hash);
             }
 
@@ -91,6 +102,11 @@ public class JWSDigitalSignatureService {
         } catch (Exception e) {
             throw new RuntimeException("Erro ao assinar documento digitalmente: " + e.getMessage(), e);
         }
+    }
+
+    private boolean isProduction() {
+        return environment != null
+                && Arrays.stream(environment.getActiveProfiles()).anyMatch("prod"::equalsIgnoreCase);
     }
 
     /**
