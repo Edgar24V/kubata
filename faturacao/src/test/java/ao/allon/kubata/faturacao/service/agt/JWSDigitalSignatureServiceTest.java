@@ -19,7 +19,7 @@ class JWSDigitalSignatureServiceTest {
     @Test
     void bloqueiaAssinaturaDeDesenvolvimentoEmProducaoSemCertificado() {
         JWSDigitalSignatureService service = new JWSDigitalSignatureService();
-        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
         ReflectionTestUtils.setField(service, "signatureType", "RSA_SHA256");
         ReflectionTestUtils.setField(service, "certificatePath", "");
         ReflectionTestUtils.setField(service, "certificatePassword", "");
