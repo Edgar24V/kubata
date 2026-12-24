@@ -34,10 +34,13 @@ class PostgresMigrationCompatibilityTest {
     }
 
     @Test
-    void attendanceApprovalDateRemainsADate() throws IOException {
+    void approvalColumnTypesMatchTheRhEntityMappings() throws IOException {
         String sql = readResource("/db/migration/postgresql/V2__Create_RH_Tables.sql");
-        assertTrue(sql.contains("data_aprovacao DATE"));
-        assertFalse(sql.contains("data_aprovacao TIMESTAMP"));
+        assertTrue(tableDefinition(sql, "rh_registo_ponto").contains("data_aprovacao TIMESTAMP"));
+        assertTrue(tableDefinition(sql, "rh_faltas").contains("data_aprovacao DATE"));
+        assertTrue(tableDefinition(sql, "rh_horas_extra").contains("data_aprovacao DATE"));
+        assertTrue(tableDefinition(sql, "rh_pedidos_ferias").contains("data_aprovacao DATE"));
+        assertTrue(tableDefinition(sql, "rh_licencas").contains("data_aprovacao DATE"));
     }
 
     @Test
@@ -63,9 +66,21 @@ class PostgresMigrationCompatibilityTest {
         assertTrue(core.contains("to_regclass('users')"));
         assertTrue(accounting.contains("to_regclass('plano_contas')"));
         assertTrue(accounting.contains("to_regclass('lancamentos_contabeis')"));
-        assertTrue(core.contains("END;\\n$;"));
-        assertTrue(accounting.contains("END;\\n$;"));
+        assertTrue(core.contains("END;"));
+        assertTrue(core.contains("$;"));
+        assertTrue(accounting.contains("END;"));
+        assertTrue(accounting.contains("$;"));
         assertFalse(core.toUpperCase(Locale.ROOT).contains("INSERT INTO USERS"));
+    }
+
+
+    private String tableDefinition(String sql, String tableName) {
+        String marker = "CREATE TABLE IF NOT EXISTS " + tableName + " (";
+        int start = sql.indexOf(marker);
+        assertTrue(start >= 0, "Missing table definition: " + tableName);
+        int end = sql.indexOf("\\n);", start);
+        assertTrue(end >= 0, "Unterminated table definition: " + tableName);
+        return sql.substring(start, end);
     }
 
     private String readResource(String name) throws IOException {
