@@ -68,7 +68,10 @@ class LicencaChaveV2Test {
                 null, "STARTER", "Cliente", null, null,
                 LocalDate.now(), LocalDate.now().plusYears(1), List.of("VENDAS"), null, null, null);
         String chave = LicencaChaveV2.gerar(payload, par.getPrivate());
-        String adulterada = chave.substring(0, chave.length() - 2) + "AA";
+        String[] partes = chave.split("\\.");
+        String assinatura = partes[2];
+        char primeiro = assinatura.charAt(0) == 'A' ? 'B' : 'A';
+        String adulterada = partes[0] + "." + partes[1] + "." + primeiro + assinatura.substring(1);
 
         LicencaChaveV2.ResultadoValidacao res = LicencaChaveV2.validar(
                 adulterada, par.getPublic(), LocalDate.now(), null);
