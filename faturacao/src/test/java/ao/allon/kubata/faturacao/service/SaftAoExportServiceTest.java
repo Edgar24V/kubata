@@ -16,6 +16,8 @@ import java.nio.file.Files;
 import java.time.LocalDate;
 import java.util.Collections;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -44,11 +46,31 @@ public class SaftAoExportServiceTest {
     private SaftAoExportService saftAoExportService;
 
     @Test
+    void naoExportaQuandoFaltaNumeroOficialDeValidacao() throws Exception {
+        Empresa empresa = new Empresa();
+        empresa.setNif("123456789");
+        empresa.setNome("Test Company");
+        when(empresaService.getDadosEmpresa()).thenReturn(empresa);
+        when(saftValidatorService.validateForExport(any(), any())).thenReturn(Collections.emptyList());
+
+        LocalDate hoje = LocalDate.now();
+        File tempFile = File.createTempFile("saft_sem_validacao", ".xml");
+        try {
+            assertThrows(IllegalStateException.class,
+                    () -> saftAoExportService.exportFullSaft(tempFile, hoje, hoje));
+            assertEquals(0L, Files.size(tempFile.toPath()));
+        } finally {
+            tempFile.delete();
+        }
+    }
+
+    @Test
     public void testExportWithPayments() throws Exception {
         // Mock dependencies
         Empresa empresa = new Empresa();
         empresa.setNif("123456789");
         empresa.setNome("Test Company");
+        empresa.setNumeroCertificadoAGT("TESTE-VALIDACAO");
         when(empresaService.getDadosEmpresa()).thenReturn(empresa);
 
         LocalDate now = LocalDate.now();
