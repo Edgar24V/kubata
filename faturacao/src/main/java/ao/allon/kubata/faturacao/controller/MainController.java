@@ -71,7 +71,7 @@ public class MainController {
     private ao.allon.kubata.core.license.ModuloLicencaService moduloLicencaService;
 
     public boolean isModuloLicenciado(String codigoModulo) {
-        return moduloLicencaService == null || moduloLicencaService.isAtivo(codigoModulo);
+        return moduloLicencaService != null && moduloLicencaService.isAtivo(codigoModulo);
     }
 
 
