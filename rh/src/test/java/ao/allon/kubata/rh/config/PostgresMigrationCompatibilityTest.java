@@ -44,6 +44,30 @@ class PostgresMigrationCompatibilityTest {
     }
 
     @Test
+    void baseEntityActiveColumnsAreNonNull() throws IOException {
+        String accounting = readResource("/db/migration/postgresql/V3__Add_Accounting_Integration.sql");
+        String remaining = readResource("/db/migration/postgresql/V4__Align_RH_BaseEntity_Fields.sql");
+
+        assertTrue(accounting.contains("rh_colaboradores ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE"));
+        assertTrue(accounting.contains("rh_contratos ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE"));
+        assertFalse(accounting.contains("ADD COLUMN active BOOLEAN DEFAULT TRUE"));
+
+        assertTrue(remaining.contains("ADD COLUMN active BOOLEAN NOT NULL DEFAULT TRUE"));
+        assertFalse(remaining.contains("ADD COLUMN active BOOLEAN DEFAULT TRUE"));
+    }
+
+    @Test
+    void uniqueConstraintsMatchTheRhEntityDefinitions() throws IOException {
+        String sql = readResource("/db/migration/postgresql/V2__Create_RH_Tables.sql");
+
+        assertTrue(tableDefinition(sql, "rh_colaboradores").contains("CONSTRAINT uk_colaborador_bi UNIQUE (bi)"));
+        assertTrue(tableDefinition(sql, "rh_colaboradores").contains("CONSTRAINT uk_colaborador_nif UNIQUE (nif)"));
+        assertTrue(tableDefinition(sql, "rh_colaboradores").contains("CONSTRAINT uk_colaborador_mecanografico UNIQUE (numero_mecanografico)"));
+        assertTrue(tableDefinition(sql, "rh_registo_ponto").contains("CONSTRAINT uk_registo_ponto_colaborador_data"));
+        assertTrue(tableDefinition(sql, "rh_periodo_ferias").contains("CONSTRAINT uk_periodo_ferias_colaborador_ano"));
+    }
+
+    @Test
     void productionProfileRequiresExplicitDatabaseCredentials() throws IOException {
         String properties = readResource("/application-prod.properties");
 
