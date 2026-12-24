@@ -219,6 +219,10 @@ public class LicencaEdicaoService {
 
     @Transactional(readOnly = true)
     public List<ModuloAtivo> modulosDaEdicao(String edicao) {
+        if (edicao == null || edicao.isBlank()
+                || EDICAO_POR_OMISSAO.equalsIgnoreCase(edicao.trim())) {
+            return List.of();
+        }
         return moduloAtivoRepository.findByEdicaoOrderByCodigoModuloAsc(normalizarEdicao(edicao));
     }
 
