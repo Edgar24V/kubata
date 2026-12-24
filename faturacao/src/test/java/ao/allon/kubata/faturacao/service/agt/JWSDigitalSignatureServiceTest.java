@@ -17,6 +17,17 @@ class JWSDigitalSignatureServiceTest {
     }
 
     @Test
+    void bloqueiaHmacMesmoQuandoExisteSegredoEmProducao() {
+        JWSDigitalSignatureService service = new JWSDigitalSignatureService();
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
+        ReflectionTestUtils.setField(service, "signatureType", "HMAC_SHA256");
+        ReflectionTestUtils.setField(service, "hmacSecretKey", "segredo-nao-vazio");
+
+        assertThrows(RuntimeException.class, () -> service.signDocument(
+                "FT 2026/1", "2026-12-24", new BigDecimal("100.00"), "5000000001", "hash-documento"));
+    }
+
+    @Test
     void bloqueiaAssinaturaDeDesenvolvimentoEmProducaoSemCertificado() {
         JWSDigitalSignatureService service = new JWSDigitalSignatureService();
         ReflectionTestUtils.setField(service, "environment", ambienteProd());
