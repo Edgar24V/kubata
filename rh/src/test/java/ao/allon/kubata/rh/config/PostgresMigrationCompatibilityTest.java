@@ -66,10 +66,13 @@ class PostgresMigrationCompatibilityTest {
         assertTrue(core.contains("to_regclass('users')"));
         assertTrue(accounting.contains("to_regclass('plano_contas')"));
         assertTrue(accounting.contains("to_regclass('lancamentos_contabeis')"));
+        String dollarDelimiter = Character.toString((char) 36).repeat(2);
+        assertTrue(core.contains("DO " + dollarDelimiter));
         assertTrue(core.contains("END;"));
-        assertTrue(core.contains("$;"));
+        assertTrue(core.contains(dollarDelimiter + ";"));
+        assertTrue(accounting.contains("DO " + dollarDelimiter));
         assertTrue(accounting.contains("END;"));
-        assertTrue(accounting.contains("$;"));
+        assertTrue(accounting.contains(dollarDelimiter + ";"));
         assertFalse(core.toUpperCase(Locale.ROOT).contains("INSERT INTO USERS"));
     }
 
