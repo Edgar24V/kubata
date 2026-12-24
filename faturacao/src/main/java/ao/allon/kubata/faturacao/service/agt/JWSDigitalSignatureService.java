@@ -113,6 +113,9 @@ public class JWSDigitalSignatureService {
      * Verifica se o serviço está configurado para assinatura real
      */
     public boolean isConfigured() {
+        if (isProduction() && !"RSA_SHA256".equals(signatureType)) {
+            return false;
+        }
         if ("HMAC_SHA256".equals(signatureType)) {
             return hmacSecretKey != null && !hmacSecretKey.isEmpty()
                 && !"chave_secreta_desenvolvimento_apenas".equals(hmacSecretKey);
