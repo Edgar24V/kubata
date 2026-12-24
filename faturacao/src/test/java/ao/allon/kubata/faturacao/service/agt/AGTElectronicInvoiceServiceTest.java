@@ -28,7 +28,7 @@ class AGTElectronicInvoiceServiceTest {
         AGTInvoiceMapperService mapper = mock(AGTInvoiceMapperService.class);
         JWSDigitalSignatureService signatures = mock(JWSDigitalSignatureService.class);
         AGTElectronicInvoiceService service = new AGTElectronicInvoiceService(mapper, signatures);
-        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
         ReflectionTestUtils.setField(service, "agtApiEnabled", false);
 
         assertThrows(ExecutionException.class,
@@ -42,7 +42,7 @@ class AGTElectronicInvoiceServiceTest {
     void producaoRecusaSubmissaoSemEndpointEChaveOficiais() {
         AGTElectronicInvoiceService service = new AGTElectronicInvoiceService(
                 mock(AGTInvoiceMapperService.class), mock(JWSDigitalSignatureService.class));
-        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
         ReflectionTestUtils.setField(service, "agtApiEnabled", true);
         ReflectionTestUtils.setField(service, "agtApiUrl", "");
         ReflectionTestUtils.setField(service, "agtApiKey", "");
@@ -55,7 +55,7 @@ class AGTElectronicInvoiceServiceTest {
     void producaoNaoApresentaNifNaoConsultadoComoValidado() {
         AGTElectronicInvoiceService service = new AGTElectronicInvoiceService(
                 mock(AGTInvoiceMapperService.class), mock(JWSDigitalSignatureService.class));
-        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
 
         var result = service.validateNif("5000000001");
 
@@ -70,7 +70,7 @@ class AGTElectronicInvoiceServiceTest {
                 .thenThrow(new IllegalStateException("certificado ausente"));
         AGTElectronicInvoiceService service = new AGTElectronicInvoiceService(
                 mock(AGTInvoiceMapperService.class), signatures);
-        ReflectionTestUtils.setField(service, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
 
         Cliente cliente = new Cliente();
         cliente.setNif("5000000001");
