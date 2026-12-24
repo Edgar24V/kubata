@@ -34,7 +34,7 @@ public class LicencaEdicaoService {
     public static final String EDICAO_STARTER = "STARTER";
     public static final String EDICAO_POS = "POS";
     public static final String EDICAO_PROFESSIONAL = "PROFESSIONAL";
-    public static final String EDICAO_POR_OMISSAO = EDICAO_PROFESSIONAL;
+    public static final String EDICAO_POR_OMISSAO = "NAO_LICENCIADA";
 
     private final LicencaEdicaoRepository licencaEdicaoRepository;
     private final ModuloAtivoRepository moduloAtivoRepository;
@@ -78,7 +78,7 @@ public class LicencaEdicaoService {
         return licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc();
     }
 
-    /** Edição ativa da instalação; por omissão {@link #EDICAO_POR_OMISSAO} (Professional). */
+    /** Edição ativa da instalação; sem licença válida devolve {@link #EDICAO_POR_OMISSAO}. */
     @Transactional(readOnly = true)
     public String edicaoAtiva() {
         return licencaAtiva().map(LicencaEdicao::getEdicao).orElse(EDICAO_POR_OMISSAO);
@@ -245,6 +245,12 @@ public class LicencaEdicaoService {
 
     private String normalizarEdicao(String edicao) {
         String valor = edicao == null ? "" : edicao.trim().toUpperCase(Locale.ROOT);
-        return valor.isBlank() ? EDICAO_POR_OMISSAO : valor;
+        if (valor.isBlank()) {
+            throw new IllegalArgumentException("A edição da licença é obrigatória.");
+        }
+        if (!List.of(EDICAO_STARTER, EDICAO_POS, EDICAO_PROFESSIONAL).contains(valor)) {
+            throw new IllegalArgumentException("Edição Kubata desconhecida: " + valor);
+        }
+        return valor;
     }
 }
