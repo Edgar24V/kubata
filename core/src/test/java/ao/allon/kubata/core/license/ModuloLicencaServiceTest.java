@@ -115,7 +115,7 @@ class ModuloLicencaServiceTest {
         ModuloLicencaService servico = new ModuloLicencaService(
                 moduloSistemaRepository, licencaEdicaoRepository, moduloAtivoRepository);
         ReflectionTestUtils.setField(servico, "licencaEdicaoService", edicaoService);
-        ReflectionTestUtils.setField(servico, "environment", new MockEnvironment().setActiveProfiles("prod"));
+        ReflectionTestUtils.setField(servico, "environment", ambienteProd());
         return servico;
     }
 
