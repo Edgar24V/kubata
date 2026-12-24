@@ -2,13 +2,15 @@ name: Java CI with Maven
 
 on:
   push:
-    branches: [ "main", "develop", "feature/*" ]
+    branches: [ "main", "develop", "feature/*", "feat/*", "fix/*" ]
   pull_request:
     branches: [ "main", "develop" ]
 
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      KUBATA_DB_PATH: ${{ runner.temp }}\Kubata\kubata-ci.db
 
     steps:
     - uses: actions/checkout@v4
@@ -19,6 +21,10 @@ jobs:
         java-version: '21'
         distribution: 'temurin'
         cache: maven
+
+    - name: Prepare isolated SQLite database directory
+      shell: pwsh
+      run: New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\Kubata" | Out-Null
 
     - name: Build with Maven
       run: mvn -B package --file pom.xml
