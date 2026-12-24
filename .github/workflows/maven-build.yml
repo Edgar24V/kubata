@@ -9,9 +9,6 @@ on:
 jobs:
   build:
     runs-on: windows-latest
-    env:
-      KUBATA_DB_PATH: ${{ runner.temp }}\Kubata\kubata-ci.db
-
     steps:
     - uses: actions/checkout@v4
 
@@ -24,9 +21,11 @@ jobs:
 
     - name: Prepare isolated SQLite database directory
       shell: pwsh
-      run: New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\Kubata" | Out-Null
+      run: New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\target\ci-data" | Out-Null
 
     - name: Build with Maven
+      env:
+        KUBATA_DB_PATH: ${{ github.workspace }}\target\ci-data\kubata-ci.db
       run: mvn -B package --file pom.xml
 
     - name: Upload Artifact
