@@ -57,6 +57,12 @@ class LicencaEdicaoServiceTest {
     }
 
     @Test
+    void modulosDaEdicaoSemLicencaDevolveListaVazia() {
+        assertTrue(service.modulosDaEdicao(LicencaEdicaoService.EDICAO_POR_OMISSAO).isEmpty());
+        verifyNoInteractions(moduloAtivoRepository);
+    }
+
+    @Test
     void definirEdicaoDesativaAnterioresEPersisteNova() {
         when(licencaEdicaoRepository.findAll()).thenReturn(List.of());
         when(licencaEdicaoRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
