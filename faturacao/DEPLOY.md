@@ -25,11 +25,13 @@ O perfil padrão é `sqlite`.
 
 ### Pré-requisitos
 - Servidor PostgreSQL 13+
-- Java 17+
+- Java 21 (JDK/JRE compatível com o bytecode do projeto)
 - Variáveis de ambiente configuradas
 
 ### Configuração de Variáveis de Ambiente
-Configure as seguintes variáveis no servidor ou container:
+Configure os valores reais no servidor ou gestor de segredos. Não guarde credenciais no Git. A integração AGT deve permanecer desativada até à homologação oficial.
+
+Além das variáveis da base de dados, configure a chave pública de licenciamento e os segredos AGT apenas quando forem oficialmente disponibilizados:
 
 ```bash
 export SPRING_PROFILES_ACTIVE=prod
@@ -37,13 +39,17 @@ export DB_URL=jdbc:postgresql://<HOST>:<PORT>/<DB_NAME>
 export DB_USERNAME=<SEU_USUARIO>
 export DB_PASSWORD=<SUA_SENHA>
 export DB_SCHEMA=public
+export KUBATA_LICENCA_PUBLIC_KEY='<CHAVE_PUBLICA_ED25519>'
+export KUBATA_AGT_API_ENABLED=false
+# Só depois da homologação: KUBATA_AGT_API_URL, KUBATA_AGT_API_KEY,
+# KUBATA_AGT_CERTIFICADO_PATH, KUBATA_AGT_CERTIFICADO_PASSWORD
 ```
 
 ### Execução
 Para iniciar a aplicação em modo de produção:
 
 ```bash
-java -jar kubata-faturacao.jar
+java -jar faturacao/target/kubata-faturacao-1.0.0-SNAPSHOT-exec.jar
 ```
 Ou passando as propriedades via linha de comando:
 
@@ -80,3 +86,8 @@ mvn test
 O pipeline de testes valida automaticamente a integridade dos scripts:
 - `FlywayMigrationTest`: Valida migrações SQLite.
 - `PostgresMigrationTest`: Valida migrações PostgreSQL (usando H2 em modo de compatibilidade).
+
+
+## Bloqueio de produção fiscal
+
+O perfil `prod` não inclui endpoints, credenciais, NIF, certificado ou número de validação fictícios. O envio AGT fica desativado por defeito. Antes de emitir documentos reais, é obrigatório configurar os dados oficiais, concluir homologação AGT, validar SAF-T (AO) com o XSD/validador oficial e testar instalação, migração e restauro em PostgreSQL real. Build verde não equivale a certificação fiscal.
