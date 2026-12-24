@@ -7,7 +7,9 @@ import ao.allon.kubata.faturacao.service.agt.dto.AGTInvoiceSubmissionRequest;
 import ao.allon.kubata.faturacao.service.agt.dto.AGTResponseDTO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.http.*;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,7 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -36,6 +39,12 @@ public class AGTElectronicInvoiceService {
 
     @Value("${agt.api.enabled:false}")
     private boolean agtApiEnabled;
+
+    @Value("${agt.api.key:}")
+    private String agtApiKey;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     public AGTElectronicInvoiceService(AGTInvoiceMapperService mapperService, JWSDigitalSignatureService signatureService) {
         this.mapperService = mapperService;
@@ -61,11 +70,16 @@ public class AGTElectronicInvoiceService {
     @Async
     public CompletableFuture<AGTResponseDTO> submitInvoicesAsync(List<Fatura> faturas) {
         if (!agtApiEnabled) {
-            // Modo simulação - retorna resposta simulada
+            if (isProduction()) {
+                return CompletableFuture.failedFuture(new IllegalStateException(
+                        "A integração AGT está desativada. Em produção não são aceites respostas simuladas."
+                ));
+            }
             return CompletableFuture.completedFuture(createSimulatedResponse(faturas));
         }
 
         try {
+            validarConfiguracaoApi();
             AGTInvoiceSubmissionRequest request = mapperService.createSubmissionRequest(faturas);
             String jsonPayload = objectMapper.writeValueAsString(request);
 
@@ -138,10 +152,16 @@ public class AGTElectronicInvoiceService {
      */
     public AGTResponseDTO consultValidationStatus(String validationCode) {
         if (!agtApiEnabled) {
+            if (isProduction()) {
+                throw new IllegalStateException(
+                        "A consulta AGT está desativada. Não é possível apresentar validação simulada em produção."
+                );
+            }
             return createSimulatedConsultationResponse(validationCode);
         }
 
         try {
+            validarConfiguracaoApi();
             HttpHeaders headers = new HttpHeaders();
             headers.set("X-API-Key", getApiKey());
 
@@ -185,7 +205,13 @@ public class AGTElectronicInvoiceService {
             return new NifValidationResult(true, "Consumidor final", "Consumidor Final", cleanNif);
         }
         
-        // TODO: Implementar chamada real à API AGT em produção
+        // A consulta oficial de NIF ainda não está implementada. Em produção,
+        // não transformar uma validação apenas sintática num resultado fiscal positivo.
+        if (isProduction()) {
+            return new NifValidationResult(false,
+                    "Validação oficial do NIF indisponível: integração AGT por homologar.",
+                    null, cleanNif);
+        }
         return new NifValidationResult(true, "NIF válido (modo simulação)", null, cleanNif);
     }
 
@@ -204,7 +230,12 @@ public class AGTElectronicInvoiceService {
                 fatura.getHash()
             );
         } catch (Exception e) {
-            // Fallback para desenvolvimento
+            if (isProduction()) {
+                throw new IllegalStateException(
+                        "Não foi possível gerar a assinatura fiscal configurada. O documento não pode seguir para produção.",
+                        e
+                );
+            }
             return "JWS_PLACEHOLDER_" + UUID.randomUUID().toString().substring(0, 20);
         }
     }
@@ -244,9 +275,25 @@ public class AGTElectronicInvoiceService {
         return response;
     }
 
+    private boolean isProduction() {
+        return environment != null
+                && Arrays.stream(environment.getActiveProfiles()).anyMatch("prod"::equalsIgnoreCase);
+    }
+
+    private void validarConfiguracaoApi() {
+        if (agtApiUrl == null || agtApiUrl.isBlank()
+                || agtApiUrl.toUpperCase(java.util.Locale.ROOT).contains("PLACEHOLDER")) {
+            throw new IllegalStateException("Endpoint oficial da AGT não configurado.");
+        }
+        getApiKey();
+    }
+
     private String getApiKey() {
-        // TODO: Implementar recuperação segura da API Key
-        return "API_KEY_PLACEHOLDER";
+        if (agtApiKey == null || agtApiKey.isBlank()
+                || agtApiKey.toUpperCase(java.util.Locale.ROOT).contains("PLACEHOLDER")) {
+            throw new IllegalStateException("Credencial oficial da API AGT não configurada.");
+        }
+        return agtApiKey.trim();
     }
 
     /**
