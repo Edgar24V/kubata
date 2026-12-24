@@ -5,10 +5,12 @@
 ## Proteções incluídas nesta alteração
 
 - O CI cria a pasta usada pela base SQLite do runner; os testes deixam de depender de uma pasta `Kubata` que não existe no agente Windows.
-- O licenciamento passa a falhar em segurança: sem licença ativa, sem flag explícita do módulo ou com licença expirada, o módulo não é autorizado.
+- O licenciamento falha em segurança: produção exige uma chave KB2 Ed25519 válida, com módulos explicitamente declarados; sem licença, sem flag, com licença expirada, chave manual/KB1 ou módulo não incluído, o acesso é negado.
 - Uma instalação sem licença não assume a edição Professional.
 - Migrações novas desativam apenas a licença histórica de demonstração `Kubata` sem chave, preservando licenças de clientes.
-- O POS recusa aprovar cartões em modo simulado ou com modo desconhecido quando o perfil `prod` está ativo.
+- O POS recusa aprovar cartões em modo simulado ou desconhecido quando `prod` está ativo.
+- A integração AGT deixa de devolver respostas simuladas em produção, exige endpoint e API key fornecidos oficialmente e não apresenta NIF não consultado como validado.
+- A assinatura fiscal em produção bloqueia assinaturas de desenvolvimento e HMAC; exige certificado RSA/PKCS#12 configurado.
 - O exportador SAF-T deixa de inventar `0000/AGT/2024`; sem número oficial de validação do software, não exporta.
 - O perfil PostgreSQL de produção não contém endpoint, credencial, NIF ou certificado AGT fictício; o envio AGT permanece desativado por defeito.
 - O guia de deploy foi alinhado para Java 21.
