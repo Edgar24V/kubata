@@ -52,6 +52,9 @@ CREATE TABLE IF NOT EXISTS rh_colaboradores (
     data_actualizacao TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     criado_por VARCHAR(100),
     actualizado_por VARCHAR(100),
+    CONSTRAINT uk_colaborador_bi UNIQUE (bi),
+    CONSTRAINT uk_colaborador_nif UNIQUE (nif),
+    CONSTRAINT uk_colaborador_mecanografico UNIQUE (numero_mecanografico),
     CONSTRAINT fk_rh_colaborador_departamento FOREIGN KEY (departamento_id) REFERENCES rh_departamentos(id),
     CONSTRAINT fk_rh_colaborador_cargo FOREIGN KEY (cargo_id) REFERENCES rh_cargos(id)
 );
@@ -97,7 +100,7 @@ CREATE TABLE IF NOT EXISTS rh_registo_ponto (
     criado_por VARCHAR(100),
     actualizado_por VARCHAR(100),
     CONSTRAINT fk_rh_ponto_colaborador FOREIGN KEY (colaborador_id) REFERENCES rh_colaboradores(id),
-    CONSTRAINT uk_rh_ponto_colaborador_data UNIQUE (colaborador_id, data)
+    CONSTRAINT uk_registo_ponto_colaborador_data UNIQUE (colaborador_id, data)
 );
 
 CREATE TABLE IF NOT EXISTS rh_faltas (
@@ -150,7 +153,7 @@ CREATE TABLE IF NOT EXISTS rh_periodo_ferias (
     criado_por VARCHAR(100),
     actualizado_por VARCHAR(100),
     CONSTRAINT fk_rh_periodo_ferias_colaborador FOREIGN KEY (colaborador_id) REFERENCES rh_colaboradores(id),
-    CONSTRAINT uk_rh_periodo_ferias_colaborador_ano UNIQUE (colaborador_id, ano)
+    CONSTRAINT uk_periodo_ferias_colaborador_ano UNIQUE (colaborador_id, ano)
 );
 
 CREATE TABLE IF NOT EXISTS rh_pedidos_ferias (
