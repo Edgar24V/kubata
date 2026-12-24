@@ -63,6 +63,8 @@ class PostgresMigrationCompatibilityTest {
         assertTrue(core.contains("to_regclass('users')"));
         assertTrue(accounting.contains("to_regclass('plano_contas')"));
         assertTrue(accounting.contains("to_regclass('lancamentos_contabeis')"));
+        assertTrue(core.contains("END;\\n$;"));
+        assertTrue(accounting.contains("END;\\n$;"));
         assertFalse(core.toUpperCase(Locale.ROOT).contains("INSERT INTO USERS"));
     }
 
