@@ -1,7 +1,7 @@
 -- Alinhamento das entidades RH com BaseEntity e integração com Contabilidade.
 -- users, plano_contas e lancamentos_contabeis são geridos pelo módulo Faturação.
 
-DO $$
+DO $rh$
 BEGIN
     IF to_regclass('plano_contas') IS NULL OR to_regclass('lancamentos_contabeis') IS NULL THEN
         RAISE EXCEPTION
@@ -9,7 +9,7 @@ BEGIN
             current_schema();
     END IF;
 END;
-$;
+$rh$;
 
 ALTER TABLE rh_departamentos RENAME COLUMN data_criacao TO created_at;
 ALTER TABLE rh_departamentos RENAME COLUMN data_actualizacao TO updated_at;
