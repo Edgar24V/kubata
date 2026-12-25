@@ -11,6 +11,7 @@ on:
     branches: [ "main" ]
     paths:
       - "rh/**"
+      - "faturacao/src/main/resources/db/migration/postgresql/**"
       - ".github/workflows/postgresql-rh-integration.yml"
 
 jobs:
