@@ -34,6 +34,8 @@ class DataInitializerTest {
     @Test
     void shouldCreateProvisionalSuperadminWithDevelopmentCredentials() throws Exception {
         when(environment.getActiveProfiles()).thenReturn(new String[]{"dev"});
+        when(environment.getProperty("KUBATA_BOOTSTRAP_ADMIN_EMAIL")).thenReturn(null);
+        when(environment.getProperty("KUBATA_BOOTSTRAP_ADMIN_PASSWORD")).thenReturn(null);
         when(userRepository.count()).thenReturn(0L);
         when(userRepository.existsByEmail("admin@kubata.ao")).thenReturn(false);
         when(passwordEncoder.encode("Admin@123")).thenReturn("hashed-admin-password");
@@ -56,6 +58,8 @@ class DataInitializerTest {
     @Test
     void shouldRequireExplicitBootstrapPasswordOutsideDevelopment() {
         when(environment.getActiveProfiles()).thenReturn(new String[0]);
+        when(environment.getProperty("KUBATA_BOOTSTRAP_ADMIN_EMAIL")).thenReturn(null);
+        when(environment.getProperty("KUBATA_BOOTSTRAP_ADMIN_PASSWORD")).thenReturn(null);
         when(userRepository.count()).thenReturn(0L);
 
         assertThrows(IllegalStateException.class, () -> dataInitializer.initData().run());
