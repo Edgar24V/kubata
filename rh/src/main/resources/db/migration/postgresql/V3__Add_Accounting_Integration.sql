@@ -2,11 +2,53 @@
 -- users, plano_contas e lancamentos_contabeis são geridos pelo módulo Faturação.
 
 DO $rh$
+DECLARE
+    v_plano_id_type TEXT;
+    v_plano_parent_type TEXT;
+    v_lancamento_id_type TEXT;
+    v_debito_type TEXT;
+    v_credito_type TEXT;
+    v_usuario_type TEXT;
 BEGIN
     IF to_regclass('plano_contas') IS NULL OR to_regclass('lancamentos_contabeis') IS NULL THEN
         RAISE EXCEPTION
             'Esquema de Contabilidade não encontrado no schema %. Execute primeiro as migrações PostgreSQL do Kubata Faturação.',
             current_schema();
+    END IF;
+
+    SELECT data_type INTO v_plano_id_type
+      FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'plano_contas' AND column_name = 'id';
+    SELECT data_type INTO v_plano_parent_type
+      FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'plano_contas' AND column_name = 'conta_pai_id';
+    SELECT data_type INTO v_lancamento_id_type
+      FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'lancamentos_contabeis' AND column_name = 'id';
+    SELECT data_type INTO v_debito_type
+      FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'lancamentos_contabeis' AND column_name = 'conta_debito_id';
+    SELECT data_type INTO v_credito_type
+      FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'lancamentos_contabeis' AND column_name = 'conta_credito_id';
+    SELECT data_type INTO v_usuario_type
+      FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'lancamentos_contabeis' AND column_name = 'usuario_id';
+
+    IF v_plano_id_type IS DISTINCT FROM 'bigint'
+       OR v_plano_parent_type IS DISTINCT FROM 'bigint'
+       OR v_lancamento_id_type IS DISTINCT FROM 'bigint'
+       OR v_debito_type IS DISTINCT FROM 'bigint'
+       OR v_credito_type IS DISTINCT FROM 'bigint'
+       OR v_usuario_type IS DISTINCT FROM 'bigint' THEN
+        RAISE EXCEPTION
+            'IDs contabilísticos incompatíveis com BaseEntity(Long). Execute a migração PostgreSQL V66 do módulo Faturação antes do RH.';
     END IF;
 END;
 $rh$;
