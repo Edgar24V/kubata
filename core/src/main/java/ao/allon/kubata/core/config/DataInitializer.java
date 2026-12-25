@@ -38,14 +38,14 @@ public class DataInitializer {
             }
 
             boolean development = java.util.Arrays.asList(environment.getActiveProfiles()).contains("dev");
+            // O Spring Environment agrega application-*.properties, variáveis de
+            // ambiente e propriedades -D, sem acoplar o inicializador ao processo OS.
             String adminEmail = firstNonBlank(
-                    System.getenv("KUBATA_BOOTSTRAP_ADMIN_EMAIL"),
-                    System.getProperty("KUBATA_BOOTSTRAP_ADMIN_EMAIL"),
+                    environment.getProperty("KUBATA_BOOTSTRAP_ADMIN_EMAIL"),
                     DEFAULT_ADMIN_EMAIL
             );
             String adminPassword = firstNonBlank(
-                    System.getenv("KUBATA_BOOTSTRAP_ADMIN_PASSWORD"),
-                    System.getProperty("KUBATA_BOOTSTRAP_ADMIN_PASSWORD"),
+                    environment.getProperty("KUBATA_BOOTSTRAP_ADMIN_PASSWORD"),
                     development ? DEVELOPMENT_ADMIN_PASSWORD : null
             );
 
