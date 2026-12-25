@@ -102,7 +102,12 @@ public class AuthService {
                              String recoveryCode,
                              String ip,
                              String applicationCode) {
-        Optional<User> userOpt = userRepository.findByEmail(email);
+        String loginIdentifier = email == null ? "" : email.trim();
+        Optional<User> userOpt = userRepository.findByEmail(loginIdentifier);
+        // O utilizador inicial também pode entrar pelo identificador curto "admin".
+        if (userOpt.isEmpty() && "admin".equalsIgnoreCase(loginIdentifier)) {
+            userOpt = userRepository.findByEmail("admin@kubata.ao");
+        }
 
         if (userOpt.isEmpty()) {
             throw new AuthenticationException("Credenciais inválidas.");
