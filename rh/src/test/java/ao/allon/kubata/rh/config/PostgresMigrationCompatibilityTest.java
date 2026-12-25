@@ -68,6 +68,15 @@ class PostgresMigrationCompatibilityTest {
     }
 
     @Test
+    void rhRequiresAccountingIdsAlignedWithCoreLongMappings() throws IOException {
+        String accounting = readResource("/db/migration/postgresql/V3__Add_Accounting_Integration.sql");
+
+        assertTrue(accounting.contains("v_plano_id_type IS DISTINCT FROM 'bigint'"));
+        assertTrue(accounting.contains("v_lancamento_id_type IS DISTINCT FROM 'bigint'"));
+        assertTrue(accounting.contains("migração PostgreSQL V66 do módulo Faturação"));
+    }
+
+    @Test
     void productionProfileRequiresExplicitDatabaseCredentials() throws IOException {
         String properties = readResource("/application-prod.properties");
 
