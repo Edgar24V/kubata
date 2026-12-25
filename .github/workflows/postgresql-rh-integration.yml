@@ -6,12 +6,14 @@ on:
     paths:
       - "rh/**"
       - "faturacao/src/main/resources/db/migration/postgresql/**"
+      - "faturacao/src/test/resources/application-test.properties"
       - ".github/workflows/postgresql-rh-integration.yml"
   pull_request:
     branches: [ "main" ]
     paths:
       - "rh/**"
       - "faturacao/src/main/resources/db/migration/postgresql/**"
+      - "faturacao/src/test/resources/application-test.properties"
       - ".github/workflows/postgresql-rh-integration.yml"
 
 jobs:
