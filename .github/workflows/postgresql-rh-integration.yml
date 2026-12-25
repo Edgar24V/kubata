@@ -5,6 +5,7 @@ on:
     branches: [ "fix/*" ]
     paths:
       - "rh/**"
+      - "faturacao/src/main/resources/db/migration/postgresql/**"
       - ".github/workflows/postgresql-rh-integration.yml"
   pull_request:
     branches: [ "main" ]
@@ -39,7 +40,7 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Execute RH migrations on PostgreSQL 16
+      - name: Align Faturação accounting IDs and execute RH migrations on PostgreSQL 16
         env:
           KUBATA_TEST_DB_URL: jdbc:postgresql://localhost:5432/kubata_rh_ci
           KUBATA_TEST_DB_USERNAME: kubata_ci
