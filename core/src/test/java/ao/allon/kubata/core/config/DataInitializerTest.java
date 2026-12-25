@@ -8,8 +8,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -23,20 +25,39 @@ class DataInitializerTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private Environment environment;
+
     @InjectMocks
     private DataInitializer dataInitializer;
 
     @Test
-    void shouldCreateDefaultAdminWhenNoUserExistsAndNoBootstrapPasswordIsConfigured() throws Exception {
+    void shouldCreateProvisionalSuperadminWithDevelopmentCredentials() throws Exception {
+        when(environment.getActiveProfiles()).thenReturn(new String[]{"dev"});
         when(userRepository.count()).thenReturn(0L);
-        when(userRepository.existsByEmail("admin@dev.com")).thenReturn(false);
-        when(passwordEncoder.encode("admin123")).thenReturn("hashed-admin-password");
+        when(userRepository.existsByEmail("admin@kubata.ao")).thenReturn(false);
+        when(passwordEncoder.encode("Admin@123")).thenReturn("hashed-admin-password");
 
         dataInitializer.initData().run();
 
         verify(userRepository).save(argThat(user ->
                 user.getCodigo() != null
                         && user.getCodigo().matches("USR-[A-F0-9]{8}")
+                        && "Administrador Kubata".equals(user.getNome())
+                        && "admin@kubata.ao".equals(user.getEmail())
+                        && user.getRole() == Role.ADMIN
+                        && user.isSuperadmin()
+                        && user.isPasswordProvisoria()
+                        && user.getPasswordChangedAt() == null
+                        && "hashed-admin-password".equals(user.getPassword())
         ));
+    }
+
+    @Test
+    void shouldRequireExplicitBootstrapPasswordOutsideDevelopment() {
+        when(environment.getActiveProfiles()).thenReturn(new String[0]);
+        when(userRepository.count()).thenReturn(0L);
+
+        assertThrows(IllegalStateException.class, () -> dataInitializer.initData().run());
     }
 }
