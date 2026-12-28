@@ -138,6 +138,7 @@ public class MainController {
     private FornecedoresView fornecedoresView;
     private PdvView pdvView;
     private ao.allon.kubata.faturacao.view.FaturasView faturasView;
+    private ao.allon.kubata.faturacao.view.RecibosView recibosView;
     private ao.allon.kubata.faturacao.view.SeriesView seriesView;
     private Consumer<String> notificationSink;
 
@@ -316,6 +317,9 @@ public class MainController {
             () -> {
                 ao.allon.kubata.faturacao.view.FaturasView view = new ao.allon.kubata.faturacao.view.FaturasView(faturaService, sessionManager, jasperReportService, emailService, applicationContext, modalService, applicationContext.getBean(ao.allon.kubata.faturacao.service.DocumentoEstadoService.class), applicationContext.getBean(ao.allon.kubata.faturacao.ui.loading.LoadingService.class), applicationContext.getBean(ao.allon.kubata.faturacao.service.agt.AGTElectronicInvoiceService.class));
                 view.setOnOpenDocumento(this::abrirVisualizarDocumento);
+                view.setOnReciboSalvo(() -> {
+                    if (recibosView != null) recibosView.refresh();
+                });
                 faturasView = view;
                 return view;
             });
@@ -343,7 +347,15 @@ public class MainController {
             showAlert("Acesso Negado", "Não tem permissão para aceder a Recibos.");
             return;
         }
-        mainView.openOrFocusTab("recibos", "Recibos", () -> new ao.allon.kubata.faturacao.view.RecibosView(reciboService, faturaService, sessionManager, modalService));
+        mainView.openOrFocusTab("recibos", "Recibos", () -> {
+            if (recibosView == null) {
+                recibosView = new ao.allon.kubata.faturacao.view.RecibosView(
+                        reciboService, faturaService, sessionManager, modalService);
+            } else {
+                recibosView.refresh();
+            }
+            return recibosView;
+        });
         if (notificationSink != null) notificationSink.accept("Gestão de Recibos aberto");
     }
 
@@ -446,6 +458,11 @@ public class MainController {
     
     public void showPDV() {
         pdvController.setOnNavigateFaturas(this::showFaturas);
+        // Quando uma venda FR termina no PDV, actualiza as listas que já estão abertas.
+        pdvController.setOnMetricsChanged(() -> {
+            if (faturasView != null) faturasView.refresh();
+            if (recibosView != null) recibosView.refresh();
+        });
         mainView.openOrFocusTab("pdv", "Frente de Caixa", () -> {
             if (pdvView == null) {
                 pdvView = new PdvView(pdvController);
