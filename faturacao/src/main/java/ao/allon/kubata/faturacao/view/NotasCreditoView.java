@@ -390,105 +390,171 @@ public class NotasCreditoView extends BorderPane {
     }
 
     private void showNovaNotaCredito() {
-        VBox root = new VBox(10);
-        root.setPadding(new Insets(10));
-        Label titulo = new Label("Nova Nota de Crédito");
-        titulo.getStyleClass().add(Styles.TITLE_4);
-        
-        Label lblInfo = new Label("Selecione a fatura para anular total ou parcialmente.");
-        lblInfo.getStyleClass().add(Styles.TEXT_MUTED);
-
-        ComboBox<Fatura> cbFaturaRef = new ComboBox<>();
-        cbFaturaRef.setPromptText("Fatura de referência");
-        cbFaturaRef.setMaxWidth(Double.MAX_VALUE);
-        
-        // Carrega faturas elegíveis para NC (Emitidas ou Pagas)
         List<Fatura> base = faturaService.findAll().stream()
-                .filter(f -> f.getTipoDocumento() == TipoDocumento.FATURA || f.getTipoDocumento() == TipoDocumento.FATURA_RECIBO)
+                .filter(f -> f.getTipoDocumento() == TipoDocumento.FATURA
+                        || f.getTipoDocumento() == TipoDocumento.FATURA_RECIBO)
                 .filter(f -> f.getStatus() == StatusFatura.EMITIDA || f.getStatus() == StatusFatura.PAGA)
                 .collect(Collectors.toList());
-        
-        cbFaturaRef.setItems(FXCollections.observableArrayList(base));
+        if (base.isEmpty()) {
+            AlertUtils.showInfoAlert(
+                    "Sem documentos elegíveis",
+                    "Não existem Facturas (FT) ou Facturas/Recibo (FR) emitidas para emitir uma Nota de Crédito."
+            );
+            return;
+        }
+
+        ComboBox<Fatura> cbFaturaRef = new ComboBox<>(FXCollections.observableArrayList(base));
+        cbFaturaRef.setPromptText("Seleccione a factura original");
+        cbFaturaRef.setMaxWidth(Double.MAX_VALUE);
+
+        java.util.function.Function<Fatura, String> descricaoDocumento = f -> {
+            String cliente = f.getCliente() != null ? f.getCliente().getNome() : "Cliente não identificado";
+            return f.getNumero() + " • " + cliente + " • " + currencyFormat.format(f.getTotal());
+        };
         cbFaturaRef.setCellFactory(list -> new ListCell<>() {
-            @Override protected void updateItem(Fatura f, boolean empty) {
+            @Override
+            protected void updateItem(Fatura f, boolean empty) {
                 super.updateItem(f, empty);
-                setText(empty || f == null ? "" : f.getNumero() + " • " + (f.getCliente() != null ? f.getCliente().getNome() : "") + " (" + String.format("Kz %.2f", f.getTotal()) + ")");
+                setText(empty || f == null ? "" : descricaoDocumento.apply(f));
             }
         });
         cbFaturaRef.setButtonCell(new ListCell<>() {
-            @Override protected void updateItem(Fatura f, boolean empty) {
+            @Override
+            protected void updateItem(Fatura f, boolean empty) {
                 super.updateItem(f, empty);
-                setText(empty || f == null ? "" : f.getNumero() + " • " + (f.getCliente() != null ? f.getCliente().getNome() : "") + " (" + String.format("Kz %.2f", f.getTotal()) + ")");
+                setText(empty || f == null ? "" : descricaoDocumento.apply(f));
             }
         });
 
         TextArea txtMotivo = new TextArea();
-        txtMotivo.setPromptText("Motivo da anulação/crédito (Obrigatório)");
+        txtMotivo.setPromptText("Indique o motivo da anulação/crédito. Este campo é obrigatório.");
         txtMotivo.setPrefRowCount(3);
+        txtMotivo.setWrapText(true);
 
         GridPane grid = new GridPane();
-        grid.setHgap(10);
+        grid.setHgap(12);
         grid.setVgap(10);
-        grid.addRow(0, new Label("Fatura Original"), cbFaturaRef);
-        grid.addRow(1, new Label("Motivo"), txtMotivo);
+        ColumnConstraints labels = new ColumnConstraints();
+        labels.setMinWidth(145);
+        ColumnConstraints fields = new ColumnConstraints();
+        fields.setHgrow(Priority.ALWAYS);
+        grid.getColumnConstraints().setAll(labels, fields);
+        grid.add(new Label("Factura original"), 0, 0);
+        grid.add(cbFaturaRef, 1, 0);
+        grid.add(new Label("Motivo"), 0, 1);
+        grid.add(txtMotivo, 1, 1);
 
-        // Preview dos itens da fatura selecionada (informativo)
+        VBox documentCard = new VBox(10, new Label("Documento de origem"), grid);
+        documentCard.setPadding(new Insets(16));
+        documentCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+
         TableView<ItemFatura> tvPreview = new TableView<>();
-        tvPreview.setPlaceholder(new Label("Selecione uma fatura para ver os itens"));
+        tvPreview.setPlaceholder(new Label("Seleccione a factura para consultar as linhas originais."));
         tvPreview.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
-        tvPreview.setMaxHeight(150);
-        
+        tvPreview.setPrefHeight(230);
+
         TableColumn<ItemFatura, String> cDesc = new TableColumn<>("Descrição");
         cDesc.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("descricao"));
-        TableColumn<ItemFatura, Integer> cQtd = new TableColumn<>("Qtd");
-        cQtd.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("quantidade"));
-        TableColumn<ItemFatura, BigDecimal> cTot = new TableColumn<>("Total");
-        cTot.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("total"));
-        
-        tvPreview.getColumns().setAll(cDesc, cQtd, cTot);
-        
-        cbFaturaRef.valueProperty().addListener((o, ov, nv) -> {
-            if (nv != null) {
-                 // Necessário carregar itens para exibir
-                 faturaService.findFaturaParaImpressao(nv.getId()).ifPresent(full -> {
-                     tvPreview.getItems().setAll(full.getItens());
-                 });
-            } else {
-                tvPreview.getItems().clear();
+        TableColumn<ItemFatura, String> cQtd = new TableColumn<>("Qtd.");
+        cQtd.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(String.valueOf(cell.getValue().getQuantidade())));
+        TableColumn<ItemFatura, String> cPreco = new TableColumn<>("Preço unitário");
+        cPreco.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(currencyFormat.format(cell.getValue().getPrecoUnitario())));
+        TableColumn<ItemFatura, String> cIva = new TableColumn<>("IVA");
+        cIva.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(
+                        cell.getValue().getTaxaIva() != null
+                                ? cell.getValue().getTaxaIva().stripTrailingZeros().toPlainString() + "%"
+                                : "—"));
+        TableColumn<ItemFatura, String> cTotal = new TableColumn<>("Total");
+        cTotal.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(currencyFormat.format(cell.getValue().getTotal())));
+        tvPreview.getColumns().setAll(cDesc, cQtd, cPreco, cIva, cTotal);
+
+        Label lblTotalOriginal = new Label("Total original: —");
+        lblTotalOriginal.getStyleClass().addAll(Styles.TITLE_3, Styles.SUCCESS);
+        Label lblAviso = new Label(
+                "A operação actual emite uma Nota de Crédito total: o valor e as linhas da factura original são revertidos integralmente."
+        );
+        lblAviso.setWrapText(true);
+        lblAviso.getStyleClass().addAll(Styles.TEXT_MUTED);
+
+        cbFaturaRef.valueProperty().addListener((obs, anterior, selecionada) -> {
+            tvPreview.getItems().clear();
+            if (selecionada == null) {
+                lblTotalOriginal.setText("Total original: —");
+                return;
+            }
+            try {
+                Fatura completa = faturaService.findFaturaParaImpressao(selecionada.getId())
+                        .orElseThrow(() -> new IllegalStateException("Não foi possível carregar as linhas da factura."));
+                tvPreview.getItems().setAll(completa.getItens());
+                lblTotalOriginal.setText("Total original: " + currencyFormat.format(completa.getTotal()));
+            } catch (Exception ex) {
+                AlertUtils.showExceptionAlert(
+                        "Falha ao carregar factura",
+                        "Não foi possível consultar os artigos da factura seleccionada.",
+                        ex
+                );
             }
         });
 
-        VBox content = new VBox(10, titulo, lblInfo, grid, new Label("Itens da Fatura Original:"), tvPreview);
-        content.setPadding(new Insets(8));
+        VBox previewCard = new VBox(10,
+                new Label("Pré-visualização da factura"),
+                lblAviso,
+                tvPreview,
+                new HBox(new Region(), lblTotalOriginal)
+        );
+        previewCard.setPadding(new Insets(16));
+        previewCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+        HBox.setHgrow(previewCard.getChildren().get(3), Priority.ALWAYS);
+
+        VBox header = new VBox(4);
+        Label title = new Label("Emitir Nota de Crédito");
+        title.getStyleClass().add(Styles.TITLE_2);
+        Label subtitle = new Label("Seleccione o documento original e registe o fundamento fiscal da correcção.");
+        subtitle.getStyleClass().add(Styles.TEXT_MUTED);
+        subtitle.setWrapText(true);
+        header.getChildren().addAll(title, subtitle);
+
+        VBox content = new VBox(14, header, documentCard, previewCard);
+        content.setPadding(new Insets(14));
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
 
         modalService.create()
-                .title("Emitir Nota de Crédito")
+                .title("Nova Nota de Crédito")
                 .content(scroll)
                 .dynamicSize()
-                .withConfirmButton("Emitir Crédito", () -> {
+                .withConfirmButton("Emitir Nota de Crédito", () -> {
                     try {
                         Fatura ref = cbFaturaRef.getValue();
                         if (ref == null) {
-                            AlertUtils.showWarningAlert("Atenção", "Selecione a fatura original.");
+                            AlertUtils.showWarningAlert("Factura obrigatória", "Seleccione a factura original.");
                             return false;
                         }
-                        String motivo = txtMotivo.getText();
-                        if (motivo == null || motivo.isBlank()) {
-                            AlertUtils.showWarningAlert("Atenção", "O motivo é obrigatório para Notas de Crédito.");
+                        String motivo = txtMotivo.getText() != null ? txtMotivo.getText().trim() : "";
+                        if (motivo.isBlank()) {
+                            AlertUtils.showWarningAlert("Motivo obrigatório", "Indique o motivo da Nota de Crédito.");
                             return false;
                         }
-                        
-                        // Emitir Nota de Crédito Total (anula a fatura inteira)
-                        // TODO: Implementar NC Parcial se necessário no futuro
+
                         Fatura nc = faturaService.emitirNotaCredito(ref.getId(), motivo);
-                        
-                        AlertUtils.showInfoAlert("Sucesso", "Nota de Crédito emitida: " + nc.getNumero());
+                        AlertUtils.showInfoAlert(
+                                "Nota de Crédito emitida",
+                                "A Nota de Crédito " + nc.getNumero() + " foi gravada com sucesso."
+                        );
                         refreshAsync();
                         return true;
                     } catch (Exception ex) {
-                        AlertUtils.showExceptionAlert("Erro", "Falha ao emitir Nota de Crédito.", ex);
+                        AlertUtils.showExceptionAlert(
+                                "Falha ao emitir Nota de Crédito",
+                                "O documento não foi confirmado. Verifique a factura original e o motivo indicado.",
+                                ex
+                        );
                         return false;
                     }
                 })
