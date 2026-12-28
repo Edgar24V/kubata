@@ -28,6 +28,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.control.ScrollPane;
 import javafx.util.StringConverter;
 import org.kordamp.ikonli.feather.Feather;
@@ -279,7 +280,9 @@ public class NovaFaturaView extends BorderPane {
         }
         form.addRow(pagamentoImediato ? 5 : 4, chkModoFormacao);
 
-        HBox addBox = new HBox(8);
+        FlowPane addBox = new FlowPane();
+        addBox.setHgap(8);
+        addBox.setVgap(8);
         addBox.setAlignment(Pos.CENTER_LEFT);
         cbProduto.setItems(FXCollections.observableArrayList(produtoService.findAll()));
         cbProduto.setConverter(new StringConverter<>() {
