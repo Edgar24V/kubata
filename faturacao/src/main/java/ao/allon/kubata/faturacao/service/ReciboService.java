@@ -71,10 +71,10 @@ public class ReciboService {
     }
 
     public BigDecimal totalRecebidoFatura(Long faturaId) {
-        BigDecimal aloc = reciboAlocacaoRepository.sumValorByFaturaId(faturaId);
-        if (aloc != null && aloc.compareTo(BigDecimal.ZERO) > 0) return aloc;
-        BigDecimal legacy = reciboRepository.sumValorByFaturaId(faturaId);
-        return legacy != null ? legacy : BigDecimal.ZERO;
+        BigDecimal alocado = reciboAlocacaoRepository.sumValorByFaturaId(faturaId);
+        BigDecimal legado = reciboRepository.sumValorSemAlocacaoByFaturaId(faturaId);
+        return (alocado != null ? alocado : BigDecimal.ZERO)
+                .add(legado != null ? legado : BigDecimal.ZERO);
     }
 
     @Transactional
@@ -95,6 +95,7 @@ public class ReciboService {
         );
     }
 
+    @Transactional
     @Transactional
     public Recibo registrarMulti(Long principalFaturaId, List<AlocacaoItem> alocacoes,
                                  String referencia, String observacoes) {
