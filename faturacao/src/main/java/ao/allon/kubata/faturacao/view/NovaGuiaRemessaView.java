@@ -76,9 +76,16 @@ public class NovaGuiaRemessaView extends BorderPane {
     private void initialize() {
         guiaAtual.setTipoDocumento(tipoDocumento);
         guiaAtual.setDataEmissao(LocalDate.now());
-        setPadding(new Insets(16));
-        setCenter(buildBody());
+        setPadding(new Insets(18));
+        ScrollPane scrollBody = new ScrollPane(buildBody());
+        scrollBody.setFitToWidth(true);
+        scrollBody.setFitToHeight(false);
+        scrollBody.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollBody.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        setCenter(scrollBody);
         setBottom(buildFooter());
+        setPrefSize(900, 700);
+        setMinHeight(540);
     }
 
     public void setTipoDocumento(TipoDocumento tipoDocumento) {
@@ -92,8 +99,15 @@ public class NovaGuiaRemessaView extends BorderPane {
     }
 
     private VBox buildBody() {
-        VBox root = new VBox(12);
-        root.setPadding(new Insets(8));
+        VBox root = new VBox(14);
+        root.setPadding(new Insets(10));
+
+        Label title = new Label("Nova Guia de Remessa");
+        title.getStyleClass().add(Styles.TITLE_3);
+        Label subtitle = new Label("Identifique o destinatário, a origem/destino e as mercadorias que acompanham a guia.");
+        subtitle.getStyleClass().add(Styles.TEXT_MUTED);
+        subtitle.setWrapText(true);
+        root.getChildren().addAll(title, subtitle);
 
         GridPane form = new GridPane();
         form.setHgap(12);
@@ -166,7 +180,17 @@ public class NovaGuiaRemessaView extends BorderPane {
         tabelaItens.setItems(itensObservable);
         VBox.setVgrow(tabelaItens, Priority.ALWAYS);
 
-        root.getChildren().addAll(form, new Separator(), addBox, tabelaItens);
+        VBox dadosCard = new VBox(10, new Label("Dados da guia"), form);
+        dadosCard.setPadding(new Insets(14));
+        dadosCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+
+        Label itensTitle = new Label("Mercadorias e volumes");
+        itensTitle.getStyleClass().add(Styles.TITLE_4);
+        VBox itensCard = new VBox(10, itensTitle, addBox, tabelaItens);
+        itensCard.setPadding(new Insets(14));
+        itensCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+
+        root.getChildren().addAll(dadosCard, itensCard);
         return root;
     }
 
