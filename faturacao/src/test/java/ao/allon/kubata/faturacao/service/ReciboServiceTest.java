@@ -44,6 +44,7 @@ class ReciboServiceTest {
         f.setId(1L);
         f.setTipoDocumento(TipoDocumento.FATURA);
         f.setStatus(ao.allon.kubata.faturacao.domain.enums.StatusFatura.EMITIDA);
+        f.setTotal(new BigDecimal("2000.00"));
         when(faturaRepository.findById(1L)).thenReturn(Optional.of(f));
         when(reciboRepository.save(any(Recibo.class))).thenAnswer(inv -> inv.getArgument(0));
 
