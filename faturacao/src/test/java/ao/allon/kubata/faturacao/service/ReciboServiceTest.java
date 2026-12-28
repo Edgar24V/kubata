@@ -2,6 +2,8 @@ package ao.allon.kubata.faturacao.service;
 
 import ao.allon.kubata.faturacao.domain.Fatura;
 import ao.allon.kubata.faturacao.domain.Recibo;
+import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
+import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
 import ao.allon.kubata.faturacao.repository.ReciboAlocacaoRepository;
 import ao.allon.kubata.faturacao.repository.ReciboRepository;
@@ -47,7 +49,49 @@ class ReciboServiceTest {
         assertNotNull(r.getNumero());
         assertEquals(new BigDecimal("1500.00"), r.getValor());
         assertEquals("REF123", r.getReferencia());
+        assertEquals(MetodoPagamento.DINHEIRO, r.getMetodoPagamento());
+        assertNotNull(r.getDataRecebimento());
         verify(reciboRepository, times(1)).save(any(Recibo.class));
+    }
+
+    @Test
+    void registrar_DeveGuardarMeioDePagamentoEDataEscolhida() {
+        Fatura f = new Fatura();
+        f.setId(2L);
+        f.setTipoDocumento(TipoDocumento.FATURA);
+        f.setTotal(new BigDecimal("2500.00"));
+        when(faturaRepository.findById(2L)).thenReturn(Optional.of(f));
+        when(reciboAlocacaoRepository.sumValorByFaturaId(2L)).thenReturn(BigDecimal.ZERO);
+        when(reciboRepository.save(any(Recibo.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        LocalDate data = LocalDate.of(2026, 12, 27);
+        Recibo r = reciboService.registrar(
+                2L,
+                new BigDecimal("1200.00"),
+                MetodoPagamento.CARTAO_POS,
+                data,
+                "POS-7788",
+                "Pagamento no terminal"
+        );
+
+        assertEquals(MetodoPagamento.CARTAO_POS, r.getMetodoPagamento());
+        assertEquals(data, r.getDataRecebimento());
+        assertEquals(new BigDecimal("1200.00"), r.getValor());
+    }
+
+    @Test
+    void registrar_DeveRejeitarValorAcimaDoSaldoEmAberto() {
+        Fatura f = new Fatura();
+        f.setId(3L);
+        f.setTipoDocumento(TipoDocumento.FATURA);
+        f.setTotal(new BigDecimal("1000.00"));
+        when(faturaRepository.findById(3L)).thenReturn(Optional.of(f));
+        when(reciboAlocacaoRepository.sumValorByFaturaId(3L)).thenReturn(new BigDecimal("400.00"));
+
+        assertThrows(IllegalArgumentException.class, () -> reciboService.registrar(
+                3L, new BigDecimal("700.00"), "REF-EXCESSO", "Tentativa acima do saldo"
+        ));
+        verify(reciboRepository, never()).save(any(Recibo.class));
     }
 
     @Test
