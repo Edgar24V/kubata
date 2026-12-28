@@ -136,6 +136,17 @@ class ReciboServiceTest {
     }
 
     @Test
+    void totalRecebidoFatura_DeveSomarRecibosAntigosEAtribuicoesNovas() {
+        when(reciboAlocacaoRepository.sumValorByFaturaId(6L)).thenReturn(new BigDecimal("300.00"));
+        when(reciboRepository.sumValorSemAlocacaoByFaturaId(6L)).thenReturn(new BigDecimal("400.00"));
+
+        assertEquals(
+                new BigDecimal("700.00"),
+                reciboService.totalRecebidoFatura(6L)
+        );
+    }
+
+    @Test
     void findByPeriodo_DeveRetornarLista() {
         when(reciboRepository.findByDataRecebimentoBetween(any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(List.of(new Recibo(), new Recibo()));
