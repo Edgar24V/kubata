@@ -17,7 +17,7 @@ class ClienteServiceTest {
         ClienteService service = new ClienteService(repo, faturaRepo);
         Cliente c = new Cliente();
         c.setNome("Teste");
-        c.setNif("1234567891");
+        c.setNif("123456789");
         IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.save(c));
         assertTrue(ex.getMessage().contains("NIF"));
         verify(repo, never()).save(any());
