@@ -8,6 +8,7 @@ import ao.allon.kubata.faturacao.domain.enums.StatusFatura;
 import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
 import ao.allon.kubata.faturacao.repository.ItemFaturaRepository;
+import ao.allon.kubata.faturacao.repository.ReciboRepository;
 import ao.allon.kubata.core.events.DocumentoLinha;
 import ao.allon.kubata.faturacao.events.DocumentoFaturacaoGravadoEvent;
 import ao.allon.kubata.core.events.FaturaEmitidaEvent;
@@ -53,6 +54,9 @@ public class FaturaService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private ao.allon.kubata.faturacao.repository.ReciboAlocacaoRepository reciboAlocacaoRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ReciboRepository reciboRepository;
 
     /**
      * Guarda de permissões ao nível do serviço: as mesmas chaves dos botões da interface, para
@@ -642,9 +646,15 @@ public class FaturaService {
     }
 
     private java.math.BigDecimal faturaPagado(Long faturaId) {
-        if (reciboAlocacaoRepository == null) return java.math.BigDecimal.ZERO;
-        java.math.BigDecimal v = reciboAlocacaoRepository.sumValorByFaturaId(faturaId);
-        return v != null ? v : java.math.BigDecimal.ZERO;
+        java.math.BigDecimal alocado = reciboAlocacaoRepository != null
+                ? reciboAlocacaoRepository.sumValorByFaturaId(faturaId)
+                : java.math.BigDecimal.ZERO;
+        java.math.BigDecimal legado = reciboRepository != null
+                ? reciboRepository.sumValorSemAlocacaoByFaturaId(faturaId)
+                : java.math.BigDecimal.ZERO;
+
+        return (alocado != null ? alocado : java.math.BigDecimal.ZERO)
+                .add(legado != null ? legado : java.math.BigDecimal.ZERO);
     }
 
     /**
