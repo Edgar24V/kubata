@@ -15,8 +15,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -110,6 +112,9 @@ public class ReciboService {
 
         BigDecimal total = BigDecimal.ZERO;
         List<Fatura> faturas = new ArrayList<>();
+        Map<Long, Fatura> faturasPorId = new LinkedHashMap<>();
+        Map<Long, BigDecimal> recebidoAntesPorFatura = new LinkedHashMap<>();
+        Map<Long, BigDecimal> valorNovoPorFatura = new LinkedHashMap<>();
         for (AlocacaoItem it : alocacoes) {
             if (it == null || it.faturaId == null) {
                 throw new IllegalArgumentException("Seleccione a factura de cada linha do recibo.");
@@ -135,21 +140,28 @@ public class ReciboService {
                 );
             }
 
-            // Impede recibos acima do saldo em aberto; evita que uma gravação
-            // aparente sucesso mas deixe o saldo do cliente incoerente.
-            if (f.getTotal() != null) {
-                BigDecimal recebido = totalRecebidoFatura(f.getId());
-                BigDecimal emAberto = f.getTotal().subtract(recebido);
-                if (it.valor.compareTo(emAberto) > 0) {
-                    throw new IllegalArgumentException(
-                            "O valor do recibo (" + it.valor + ") excede o saldo em aberto da factura "
-                                    + f.getNumero() + " (" + emAberto.max(BigDecimal.ZERO) + ")."
-                    );
-                }
-            }
+            // Guarda o saldo anterior e agrega as linhas por factura. Isto também
+            // impede ultrapassar o saldo se a mesma factura surgir em várias linhas
+            // de um recibo multi-factura.
+            faturasPorId.putIfAbsent(f.getId(), f);
+            recebidoAntesPorFatura.computeIfAbsent(f.getId(), this::totalRecebidoFatura);
+            valorNovoPorFatura.merge(f.getId(), it.valor, BigDecimal::add);
 
             faturas.add(f);
             total = total.add(it.valor);
+        }
+
+        for (Map.Entry<Long, BigDecimal> entry : valorNovoPorFatura.entrySet()) {
+            Fatura f = faturasPorId.get(entry.getKey());
+            BigDecimal limiteAberto = f.getTotal() != null
+                    ? f.getTotal().subtract(recebidoAntesPorFatura.get(entry.getKey()))
+                    : null;
+            if (limiteAberto != null && entry.getValue().compareTo(limiteAberto) > 0) {
+                throw new IllegalArgumentException(
+                        "O total alocado (" + entry.getValue() + ") excede o saldo em aberto da factura "
+                                + f.getNumero() + " (" + limiteAberto.max(BigDecimal.ZERO) + ")."
+                );
+            }
         }
 
         Fatura principal = faturas.stream()
@@ -174,8 +186,20 @@ public class ReciboService {
         }
         reciboAlocacaoRepository.saveAll(linhas);
 
+        // A liquidação contabilística acompanha a gravação do recibo, na mesma
+        // transação. Não fica dependente de um segundo save chamado pela interface.
+        for (Map.Entry<Long, BigDecimal> entry : valorNovoPorFatura.entrySet()) {
+            Fatura f = faturasPorId.get(entry.getKey());
+            BigDecimal recebidoApos = recebidoAntesPorFatura.get(entry.getKey()).add(entry.getValue());
+            if (f.getTotal() != null && recebidoApos.compareTo(f.getTotal()) >= 0
+                    && f.getStatus() != ao.allon.kubata.faturacao.domain.enums.StatusFatura.PAGA) {
+                f.setStatus(ao.allon.kubata.faturacao.domain.enums.StatusFatura.PAGA);
+                faturaRepository.save(f);
+            }
+        }
+
         // Publica o evento dentro da mesma transação: qualquer falha de Tesouraria
-        // ou Contabilidade reverte o recibo e as respectivas alocações.
+        // ou Contabilidade reverte o recibo, as alocações e a liquidação da factura.
         eventPublisher.publishEvent(new RecebimentoRegistadoEvent(
                 salvo.getId(),
                 salvo.getNumero(),
