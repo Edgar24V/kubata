@@ -927,8 +927,7 @@ public class FaturasView extends BorderPane {
             return;
         }
         if (f.getTipoDocumento() == null || !f.getTipoDocumento().permiteRecibo()
-                || f.getStatus() == StatusFatura.CANCELADA
-                || f.getStatus() == StatusFatura.NULA) {
+                || (f.getStatus() != StatusFatura.EMITIDA && f.getStatus() != StatusFatura.PROCESSADA)) {
             AlertUtils.showWarningAlert(
                     "Documento não elegível",
                     "O documento seleccionado não admite a emissão de um Recibo (RC)."
