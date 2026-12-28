@@ -96,7 +96,6 @@ public class ReciboService {
     }
 
     @Transactional
-    @Transactional
     public Recibo registrarMulti(Long principalFaturaId, List<AlocacaoItem> alocacoes,
                                  String referencia, String observacoes) {
         return registrarMulti(principalFaturaId, alocacoes, MetodoPagamento.DINHEIRO,
