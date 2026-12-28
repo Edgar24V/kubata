@@ -337,6 +337,10 @@ public class RecibosView extends BorderPane {
         return new ContextMenu(miNovo, miAtualizar, new SeparatorMenuItem(), miExportar);
     }
 
+    public void refresh() {
+        recarregarAsync();
+    }
+
     private void loadData() {
         masterData.setAll(reciboService.findAll());
         table.setData(masterData);
