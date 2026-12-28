@@ -315,11 +315,6 @@ public class ContasReceberView extends BorderPane {
         TextField txtValor = new TextField(aberto.toString());
         TextField txtReferencia = new TextField();
         txtReferencia.setPromptText("Referência/Comprovativo");
-        ComboBox<String> cbForma = new ComboBox<>(
-                FXCollections.observableArrayList("Dinheiro", "Transferência", "POS", "Cheque")
-        );
-        cbForma.setPromptText("Forma de Pagamento");
-        cbForma.setValue("Dinheiro");
         TextArea txtObs = new TextArea();
         txtObs.setPromptText("Observações");
         txtObs.setPrefRowCount(3);
@@ -419,6 +414,11 @@ public class ContasReceberView extends BorderPane {
 
         TextField txtReferencia = new TextField();
         txtReferencia.setPromptText("Referência/Comprovativo");
+        ComboBox<String> cbForma = new ComboBox<>(
+                FXCollections.observableArrayList("Dinheiro", "Transferência", "POS", "Cheque")
+        );
+        cbForma.setPromptText("Forma de Pagamento");
+        cbForma.setValue("Dinheiro");
         TextArea txtObs = new TextArea();
         txtObs.setPromptText("Observações");
         txtObs.setPrefRowCount(2);
