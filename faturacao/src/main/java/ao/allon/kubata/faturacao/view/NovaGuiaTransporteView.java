@@ -75,9 +75,16 @@ public class NovaGuiaTransporteView extends BorderPane {
     private void initialize() {
         guiaAtual.setTipoDocumento(TipoDocumento.GUIA_TRANSPORTE);
         guiaAtual.setDataEmissao(LocalDate.now());
-        setPadding(new Insets(16));
-        setCenter(buildBody());
+        setPadding(new Insets(18));
+        ScrollPane scrollBody = new ScrollPane(buildBody());
+        scrollBody.setFitToWidth(true);
+        scrollBody.setFitToHeight(false);
+        scrollBody.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollBody.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        setCenter(scrollBody);
         setBottom(buildFooter());
+        setPrefSize(900, 700);
+        setMinHeight(540);
     }
 
     private VBox buildBody() {
@@ -159,7 +166,17 @@ public class NovaGuiaTransporteView extends BorderPane {
         tabelaItens.setItems(itensObservable);
         VBox.setVgrow(tabelaItens, Priority.ALWAYS);
 
-        root.getChildren().addAll(form, new Separator(), addBox, tabelaItens);
+        VBox dadosCard = new VBox(10, new Label("Dados da guia"), form);
+        dadosCard.setPadding(new Insets(14));
+        dadosCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+
+        Label itensTitle = new Label("Mercadorias e volumes");
+        itensTitle.getStyleClass().add(Styles.TITLE_4);
+        VBox itensCard = new VBox(10, itensTitle, addBox, tabelaItens);
+        itensCard.setPadding(new Insets(14));
+        itensCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+
+        root.getChildren().addAll(dadosCard, itensCard);
         return root;
     }
 
