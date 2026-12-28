@@ -318,9 +318,6 @@ public class MainController {
             () -> {
                 ao.allon.kubata.faturacao.view.FaturasView view = new ao.allon.kubata.faturacao.view.FaturasView(faturaService, sessionManager, jasperReportService, emailService, applicationContext, modalService, applicationContext.getBean(ao.allon.kubata.faturacao.service.DocumentoEstadoService.class), applicationContext.getBean(ao.allon.kubata.faturacao.ui.loading.LoadingService.class), applicationContext.getBean(ao.allon.kubata.faturacao.service.agt.AGTElectronicInvoiceService.class));
                 view.setOnOpenDocumento(this::abrirVisualizarDocumento);
-                view.setOnReciboSalvo(() -> {
-                    if (recibosView != null) recibosView.refresh();
-                });
                 faturasView = view;
                 return view;
             });
