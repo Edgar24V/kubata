@@ -14,6 +14,7 @@ import ao.allon.kubata.faturacao.service.CondicaoPagamentoService;
 import ao.allon.kubata.faturacao.service.RegraDescontoService;
 import ao.allon.kubata.faturacao.ui.modal.ModalService;
 import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
+import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
 import atlantafx.base.theme.Styles;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -26,6 +27,8 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.control.ScrollPane;
 import javafx.util.StringConverter;
 import org.kordamp.ikonli.feather.Feather;
 import org.kordamp.ikonli.javafx.FontIcon;
@@ -44,6 +47,7 @@ public class NovaFaturaView extends BorderPane {
     private RegraDescontoService regraDescontoService;
     private CondicaoPagamentoService condicaoPagamentoService;
     private Runnable onSalvo;
+    private boolean condicaoListenersConfigurados;
 
     public void setRegraDescontoService(RegraDescontoService regraDescontoService) {
         this.regraDescontoService = regraDescontoService;
@@ -51,6 +55,27 @@ public class NovaFaturaView extends BorderPane {
 
     public void setCondicaoPagamentoService(CondicaoPagamentoService condicaoPagamentoService) {
         this.condicaoPagamentoService = condicaoPagamentoService;
+        if (condicaoPagamentoService == null) {
+            cbCondicao.setDisable(true);
+            cbCondicao.setPromptText("Indisponível");
+            return;
+        }
+
+        // O serviço é injectado depois do construtor em alguns pontos de entrada
+        // (FaturasView/MainController). Actualiza o controlo já criado para que
+        // a condição de pagamento não fique permanentemente desactivada.
+        cbCondicao.setItems(FXCollections.observableArrayList(condicaoPagamentoService.findAtivas()));
+        if (cbCondicao.getValue() == null) {
+            cbCondicao.setValue(condicaoPagamentoService.padrao());
+        }
+        cbCondicao.setDisable(false);
+        cbCondicao.setPromptText("Seleccione a condição");
+
+        if (!condicaoListenersConfigurados) {
+            cbCondicao.valueProperty().addListener((obs, anterior, actual) -> recalcularVencimento());
+            dpEmissao.valueProperty().addListener((obs, anterior, actual) -> recalcularVencimento());
+            condicaoListenersConfigurados = true;
+        }
     }
 
     /**
@@ -71,6 +96,7 @@ public class NovaFaturaView extends BorderPane {
 
     private final ComboBox<Cliente> cbCliente = new ComboBox<>();
     private final ComboBox<CondicaoPagamento> cbCondicao = new ComboBox<>();
+    private final ComboBox<MetodoPagamento> cbMetodoPagamento = new ComboBox<>();
     private final DatePicker dpEmissao = new DatePicker();
     private final DatePicker dpVencimento = new DatePicker();
 
@@ -127,10 +153,19 @@ public class NovaFaturaView extends BorderPane {
         faturaAtual.setTipoDocumento(tipoDocumento);
         faturaAtual.setDataEmissao(LocalDate.now());
         faturaAtual.setDataVencimento(LocalDate.now().plusDays(30));
-        setPadding(new Insets(16));
+        setPadding(new Insets(18));
         setTop(buildDocumentHeader());
-        setCenter(buildBody());
+
+        ScrollPane scrollBody = new ScrollPane(buildBody());
+        scrollBody.setFitToWidth(true);
+        scrollBody.setFitToHeight(false);
+        scrollBody.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollBody.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        BorderPane.setMargin(scrollBody, new Insets(2, 0, 2, 0));
+        setCenter(scrollBody);
         setBottom(buildFooter());
+        setPrefSize(980, 720);
+        setMinHeight(560);
         atualizarTotais();
     }
 
@@ -172,8 +207,14 @@ public class NovaFaturaView extends BorderPane {
         root.setPadding(new Insets(8));
 
         GridPane form = new GridPane();
-        form.setHgap(12);
-        form.setVgap(10);
+        form.setHgap(14);
+        form.setVgap(12);
+        ColumnConstraints labelColumn = new ColumnConstraints();
+        labelColumn.setMinWidth(165);
+        ColumnConstraints inputColumn = new ColumnConstraints();
+        inputColumn.setHgrow(Priority.ALWAYS);
+        inputColumn.setFillWidth(true);
+        form.getColumnConstraints().setAll(labelColumn, inputColumn);
 
         cbCliente.setItems(FXCollections.observableArrayList(clienteService.findAll()));
         cbCliente.setConverter(new StringConverter<>() {
@@ -190,8 +231,12 @@ public class NovaFaturaView extends BorderPane {
             cbCondicao.setItems(FXCollections.observableArrayList(condicaoPagamentoService.findAtivas()));
             cbCondicao.setValue(faturaAtual.getCondicaoPagamento() != null
                     ? faturaAtual.getCondicaoPagamento() : condicaoPagamentoService.padrao());
-            cbCondicao.valueProperty().addListener((obs, o, n) -> recalcularVencimento());
-            dpEmissao.valueProperty().addListener((obs, o, n) -> recalcularVencimento());
+            cbCondicao.setDisable(false);
+            if (!condicaoListenersConfigurados) {
+                cbCondicao.valueProperty().addListener((obs, o, n) -> recalcularVencimento());
+                dpEmissao.valueProperty().addListener((obs, o, n) -> recalcularVencimento());
+                condicaoListenersConfigurados = true;
+            }
         } else {
             cbCondicao.setDisable(true);
             cbCondicao.setPromptText("Indisponível");
@@ -201,11 +246,38 @@ public class NovaFaturaView extends BorderPane {
         btnNovoCliente.setTooltip(new Tooltip("Novo Cliente"));
         btnNovoCliente.setOnAction(e -> showNovoClienteModal());
 
-        form.addRow(0, new Label("Cliente"), new HBox(5, cbCliente, btnNovoCliente));
-        form.addRow(1, new Label("Emissão"), dpEmissao);
-        form.addRow(2, new Label("Vencimento"), dpVencimento);
-        form.addRow(3, new Label("Condição"), cbCondicao);
-        form.addRow(4, chkModoFormacao);
+        cbCliente.setMaxWidth(Double.MAX_VALUE);
+        dpEmissao.setMaxWidth(Double.MAX_VALUE);
+        dpVencimento.setMaxWidth(Double.MAX_VALUE);
+        cbCondicao.setMaxWidth(Double.MAX_VALUE);
+
+        HBox clienteBox = new HBox(7, cbCliente, btnNovoCliente);
+        HBox.setHgrow(cbCliente, Priority.ALWAYS);
+        form.addRow(0, new Label("Cliente / destinatário"), clienteBox);
+        form.addRow(1, new Label("Data de emissão"), dpEmissao);
+        form.addRow(2, new Label("Data de vencimento"), dpVencimento);
+        form.addRow(3, new Label("Condição de pagamento"), cbCondicao);
+
+        boolean pagamentoImediato = tipoDocumento == TipoDocumento.FATURA_RECIBO
+                || tipoDocumento == TipoDocumento.VENDA_A_DINHEIRO;
+        if (pagamentoImediato) {
+            cbMetodoPagamento.setItems(FXCollections.observableArrayList(MetodoPagamento.values()));
+            cbMetodoPagamento.setValue(faturaAtual.getMetodoPagamento() != null
+                    ? faturaAtual.getMetodoPagamento() : MetodoPagamento.DINHEIRO);
+            cbMetodoPagamento.setMaxWidth(Double.MAX_VALUE);
+            cbMetodoPagamento.setConverter(new StringConverter<>() {
+                @Override
+                public String toString(MetodoPagamento value) {
+                    return value == null ? "" : value.name().replace('_', ' ');
+                }
+                @Override
+                public MetodoPagamento fromString(String value) {
+                    return null;
+                }
+            });
+            form.addRow(4, new Label("Meio de pagamento"), cbMetodoPagamento);
+        }
+        form.addRow(pagamentoImediato ? 5 : 4, chkModoFormacao);
 
         HBox addBox = new HBox(8);
         addBox.setAlignment(Pos.CENTER_LEFT);
@@ -579,6 +651,15 @@ public class NovaFaturaView extends BorderPane {
                     .buildAndShow();
             return false;
         }
+        if (tabelaItens.getItems().stream().anyMatch(it -> it.getPercentualIva() == null)) {
+            modalService.create()
+                    .title("IVA obrigatório")
+                    .content(new Label("Todos os artigos devem ter uma taxa de IVA configurada antes de guardar o documento."))
+                    .autoSize()
+                    .withCancelButton("Fechar")
+                    .buildAndShow();
+            return false;
+        }
         if (tabelaItens.getItems().stream().anyMatch(it -> it.getDescricao() == null || it.getDescricao().isBlank())) {
             modalService.create()
                     .title("Erro")
@@ -592,11 +673,19 @@ public class NovaFaturaView extends BorderPane {
     }
 
     private void prepararFatura() {
+        faturaAtual.setTipoDocumento(tipoDocumento);
         faturaAtual.setCliente(cbCliente.getValue());
         faturaAtual.setDataEmissao(dpEmissao.getValue());
         faturaAtual.setDataVencimento(dpVencimento.getValue());
         if (condicaoPagamentoService != null) {
             faturaAtual.setCondicaoPagamento(cbCondicao.getValue());
+        }
+        if (tipoDocumento == TipoDocumento.FATURA_RECIBO || tipoDocumento == TipoDocumento.VENDA_A_DINHEIRO) {
+            faturaAtual.setMetodoPagamento(cbMetodoPagamento.getValue() != null
+                    ? cbMetodoPagamento.getValue() : MetodoPagamento.DINHEIRO);
+        }
+        for (ItemFatura item : faturaAtual.getItens()) {
+            item.setFatura(faturaAtual);
         }
         faturaAtual.setModoFormacao(chkModoFormacao.isSelected());
     }
@@ -605,10 +694,10 @@ public class NovaFaturaView extends BorderPane {
         if (!validarFatura()) return;
         try {
             prepararFatura();
-            faturaService.salvar(faturaAtual);
+            faturaAtual = faturaService.salvar(faturaAtual);
             modalService.create()
-                    .title("Sucesso")
-                    .content(new Label("Rascunho salvo com sucesso!"))
+                    .title("Rascunho gravado")
+                    .content(new Label("O rascunho " + faturaAtual.getNumero() + " foi gravado com sucesso."))
                     .autoSize()
                     .withCancelButton("Fechar")
                     .buildAndShow();
@@ -638,6 +727,15 @@ public class NovaFaturaView extends BorderPane {
 
         // Validação Rigorosa de Motivos de Isenção (Norma AGT)
         for (ItemFatura item : faturaAtual.getItens()) {
+            if (item.getPercentualIva() == null) {
+                modalService.create()
+                        .title("Taxa de IVA em falta")
+                        .content(new Label("O artigo '" + item.getDescricao() + "' não tem uma taxa de IVA configurada. Corrija o produto antes de emitir o documento."))
+                        .autoSize()
+                        .withCancelButton("Fechar")
+                        .buildAndShow();
+                return;
+            }
             if (item.getPercentualIva().compareTo(BigDecimal.ZERO) == 0) {
                 if (item.getCodigoIsencao() == null || item.getCodigoIsencao().isBlank()) {
                     modalService.create()
@@ -656,7 +754,8 @@ public class NovaFaturaView extends BorderPane {
             faturaAtual = faturaService.salvarEEmitir(faturaAtual);
             modalService.create()
                     .title("Sucesso")
-                    .content(new Label("Fatura emitida com sucesso!"))
+                    .title("Documento emitido")
+                    .content(new Label(tipoDocumento.getCodigo() + " " + faturaAtual.getNumero() + " emitido e gravado com sucesso."))
                     .autoSize()
                     .withCancelButton("Fechar")
                     .buildAndShow();
@@ -678,6 +777,11 @@ public class NovaFaturaView extends BorderPane {
         dpVencimento.setValue(LocalDate.now().plusDays(30));
         cbProduto.setValue(null);
         txtQuantidade.setText("1");
+        txtCodigoIsencao.clear();
+        txtMotivoIsencao.clear();
+        if (tipoDocumento == TipoDocumento.FATURA_RECIBO || tipoDocumento == TipoDocumento.VENDA_A_DINHEIRO) {
+            cbMetodoPagamento.setValue(MetodoPagamento.DINHEIRO);
+        }
         itensObservable.clear();
         faturaAtual = new Fatura();
         faturaAtual.setTipoDocumento(tipoDocumento);
