@@ -4,6 +4,9 @@ import ao.allon.kubata.core.ui.table.AdvancedTableView;
 import ao.allon.kubata.core.ui.table.TableUtils;
 import ao.allon.kubata.faturacao.domain.Recibo;
 import ao.allon.kubata.faturacao.domain.Fatura;
+import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
+import ao.allon.kubata.faturacao.domain.enums.StatusFatura;
+import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.service.ReciboService;
 import ao.allon.kubata.faturacao.service.FaturaService;
 import ao.allon.kubata.faturacao.service.SessionManager;
@@ -336,8 +339,7 @@ public class RecibosView extends BorderPane {
     private void loadData() {
         masterData.setAll(reciboService.findAll());
         table.setData(masterData);
-        refreshKPIs();
-        updateEmptyState();
+        applyFilters();
     }
 
     private void applyFilters() {
@@ -478,37 +480,172 @@ public class RecibosView extends BorderPane {
     }
 
     private void showRegistrarModal() {
-        TextField faturaId = new TextField();
-        faturaId.setPromptText("ID da Fatura");
-        TextField valor = new TextField();
-        valor.setPromptText("Valor recebido");
-        TextField referencia = new TextField();
-        referencia.setPromptText("Referência (opcional)");
-        TextArea obs = new TextArea();
-        obs.setPromptText("Observações");
-        obs.setPrefRowCount(3);
+        List<Fatura> elegiveis = faturaService.findAll().stream()
+                .filter(f -> f.getTipoDocumento() != null && f.getTipoDocumento().permiteRecibo())
+                .filter(f -> f.getStatus() == StatusFatura.EMITIDA || f.getStatus() == StatusFatura.PROCESSADA)
+                .filter(f -> f.getTotal() != null
+                        && f.getTotal().compareTo(reciboService.totalRecebidoFatura(f.getId())) > 0)
+                .collect(java.util.stream.Collectors.toList());
 
-        VBox content = new VBox(8, 
-            new Label("Fatura ID"), faturaId, 
-            new Label("Valor"), valor, 
-            new Label("Referência"), referencia, 
-            new Label("Observações"), obs
+        if (elegiveis.isEmpty()) {
+            AlertUtils.showInfoAlert(
+                    "Sem facturas em aberto",
+                    "Não existem Facturas (FT) ou Notas de Débito (ND) elegíveis para receber um Recibo."
+            );
+            return;
+        }
+
+        ComboBox<Fatura> cbFatura = new ComboBox<>(FXCollections.observableArrayList(elegiveis));
+        cbFatura.setPromptText("Seleccione a factura a receber");
+        cbFatura.setMaxWidth(Double.MAX_VALUE);
+
+        java.util.function.Function<Fatura, String> descricaoFatura = f -> {
+            BigDecimal recebido = reciboService.totalRecebidoFatura(f.getId());
+            BigDecimal saldo = f.getTotal().subtract(recebido);
+            String cliente = f.getCliente() != null ? f.getCliente().getNome() : "Cliente não identificado";
+            return f.getNumero() + "  •  " + cliente + "  •  Em aberto: "
+                    + String.format(java.util.Locale.forLanguageTag("pt-AO"), "%,.2f Kz", saldo);
+        };
+        cbFatura.setCellFactory(list -> new ListCell<>() {
+            @Override
+            protected void updateItem(Fatura item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : descricaoFatura.apply(item));
+            }
+        });
+        cbFatura.setButtonCell(new ListCell<>() {
+            @Override
+            protected void updateItem(Fatura item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty || item == null ? null : descricaoFatura.apply(item));
+            }
+        });
+
+        TextField valor = new TextField();
+        valor.setPromptText("Valor a receber");
+        valor.setMaxWidth(Double.MAX_VALUE);
+
+        DatePicker dataRecebimento = new DatePicker(LocalDate.now());
+        dataRecebimento.setMaxWidth(Double.MAX_VALUE);
+
+        ComboBox<MetodoPagamento> metodo = new ComboBox<>(
+                FXCollections.observableArrayList(MetodoPagamento.values())
         );
-        content.setPadding(new Insets(10));
+        metodo.setValue(MetodoPagamento.DINHEIRO);
+        metodo.setMaxWidth(Double.MAX_VALUE);
+        metodo.setConverter(new javafx.util.StringConverter<>() {
+            @Override
+            public String toString(MetodoPagamento value) {
+                return value == null ? "" : value.name().replace('_', ' ');
+            }
+            @Override
+            public MetodoPagamento fromString(String value) {
+                return null;
+            }
+        });
+
+        TextField referencia = new TextField();
+        referencia.setPromptText("Referência bancária / POS (opcional)");
+        TextArea observacoes = new TextArea();
+        observacoes.setPromptText("Observações (opcional)");
+        observacoes.setPrefRowCount(2);
+        observacoes.setWrapText(true);
+
+        Label saldoLabel = new Label("Seleccione uma factura para consultar o saldo.");
+        saldoLabel.getStyleClass().add(Styles.TEXT_MUTED);
+        cbFatura.valueProperty().addListener((obs, anterior, selecionada) -> {
+            if (selecionada == null) {
+                valor.clear();
+                saldoLabel.setText("Seleccione uma factura para consultar o saldo.");
+                return;
+            }
+            BigDecimal saldo = selecionada.getTotal()
+                    .subtract(reciboService.totalRecebidoFatura(selecionada.getId()));
+            valor.setText(saldo.max(BigDecimal.ZERO).toPlainString());
+            saldoLabel.setText("Saldo em aberto: " + String.format(
+                    java.util.Locale.forLanguageTag("pt-AO"), "%,.2f Kz", saldo.max(BigDecimal.ZERO)));
+        });
+
+        GridPane grid = new GridPane();
+        grid.setHgap(12);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(4));
+        ColumnConstraints labelColumn = new ColumnConstraints();
+        labelColumn.setMinWidth(120);
+        ColumnConstraints valueColumn = new ColumnConstraints();
+        valueColumn.setHgrow(Priority.ALWAYS);
+        grid.getColumnConstraints().setAll(labelColumn, valueColumn);
+        grid.add(new Label("Factura a receber"), 0, 0);
+        grid.add(cbFatura, 1, 0);
+        grid.add(new Label("Saldo"), 0, 1);
+        grid.add(saldoLabel, 1, 1);
+        grid.add(new Label("Valor recebido"), 0, 2);
+        grid.add(valor, 1, 2);
+        grid.add(new Label("Data"), 0, 3);
+        grid.add(dataRecebimento, 1, 3);
+        grid.add(new Label("Meio de pagamento"), 0, 4);
+        grid.add(metodo, 1, 4);
+        grid.add(new Label("Referência"), 0, 5);
+        grid.add(referencia, 1, 5);
+        grid.add(new Label("Observações"), 0, 6);
+        grid.add(observacoes, 1, 6);
+
+        VBox content = new VBox(12);
+        content.setPadding(new Insets(14));
+        Label heading = new Label("Registo de recebimento");
+        heading.getStyleClass().addAll(Styles.TITLE_3);
+        Label subheading = new Label("Seleccione uma factura em aberto, confirme o valor e indique o meio de pagamento.");
+        subheading.getStyleClass().add(Styles.TEXT_MUTED);
+        subheading.setWrapText(true);
+        content.getChildren().addAll(heading, subheading, grid);
 
         modalService.create()
-            .title("Registrar Recebimento")
+            .title("Novo Recibo")
             .content(content)
-            .autoSize()
-            .withConfirmButton("Confirmar", () -> {
+            .dynamicSize()
+            .withConfirmButton("Registar recebimento", () -> {
                 try {
-                    Long id = Long.parseLong(faturaId.getText());
-                    BigDecimal v = new BigDecimal(valor.getText().replace(",", "."));
-                    reciboService.registrar(id, v, referencia.getText(), obs.getText());
+                    Fatura selecionada = cbFatura.getValue();
+                    if (selecionada == null) {
+                        AlertUtils.showWarningAlert("Factura obrigatória", "Seleccione a factura que está a ser recebida.");
+                        return false;
+                    }
+                    BigDecimal recebido;
+                    try {
+                        recebido = new BigDecimal(valor.getText().trim().replace(" ", "").replace(",", "."));
+                    } catch (Exception parseError) {
+                        AlertUtils.showWarningAlert("Valor inválido", "Introduza um valor numérico válido.");
+                        return false;
+                    }
+                    if (recebido.compareTo(BigDecimal.ZERO) <= 0) {
+                        AlertUtils.showWarningAlert("Valor inválido", "O valor recebido deve ser superior a zero.");
+                        return false;
+                    }
+                    if (dataRecebimento.getValue() == null) {
+                        AlertUtils.showWarningAlert("Data obrigatória", "Indique a data do recebimento.");
+                        return false;
+                    }
+
+                    Recibo salvo = reciboService.registrar(
+                            selecionada.getId(),
+                            recebido,
+                            metodo.getValue(),
+                            dataRecebimento.getValue(),
+                            referencia.getText(),
+                            observacoes.getText()
+                    );
                     loadData();
+                    AlertUtils.showInfoAlert(
+                            "Recibo registado",
+                            "O recibo " + salvo.getNumero() + " foi gravado com sucesso."
+                    );
                     return true;
                 } catch (Exception ex) {
-                    AlertUtils.showErrorAlert("Erro", ex.getMessage());
+                    AlertUtils.showExceptionAlert(
+                            "Falha ao registar recibo",
+                            "O recebimento não foi confirmado nem apresentado como gravado. Verifique os dados e tente novamente.",
+                            ex
+                    );
                     return false;
                 }
             })
