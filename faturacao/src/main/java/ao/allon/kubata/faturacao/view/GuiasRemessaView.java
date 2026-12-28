@@ -441,7 +441,8 @@ public class GuiasRemessaView extends VBox {
 
     private void handleNova() {
         NovaGuiaRemessaView view = new NovaGuiaRemessaView(faturaService, clienteService, produtoService, modalService);
-        view.setPrefWidth(700);
+        view.setPrefWidth(820);
+        view.setOnSalvo(this::refreshAsync);
         modalService.create().title("Nova Guia de Remessa").content(view).dynamicSize().withCancelButton().buildAndShow();
     }
 
