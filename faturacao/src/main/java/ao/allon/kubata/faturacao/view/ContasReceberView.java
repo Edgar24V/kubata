@@ -6,6 +6,7 @@ import ao.allon.kubata.faturacao.domain.Cliente;
 import ao.allon.kubata.faturacao.domain.Fatura;
 import ao.allon.kubata.faturacao.domain.Recibo;
 import ao.allon.kubata.faturacao.domain.enums.StatusFatura;
+import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
 import ao.allon.kubata.faturacao.service.ClienteService;
 import ao.allon.kubata.faturacao.service.FaturaService;
 import ao.allon.kubata.faturacao.service.ReciboService;
@@ -310,9 +311,15 @@ public class ContasReceberView extends BorderPane {
 
         ComboBox<String> cbForma = new ComboBox<>(FXCollections.observableArrayList("Dinheiro", "Transferência", "POS", "Cheque"));
         cbForma.setPromptText("Forma de Pagamento");
+        cbForma.setValue("Dinheiro");
         TextField txtValor = new TextField(aberto.toString());
         TextField txtReferencia = new TextField();
         txtReferencia.setPromptText("Referência/Comprovativo");
+        ComboBox<String> cbForma = new ComboBox<>(
+                FXCollections.observableArrayList("Dinheiro", "Transferência", "POS", "Cheque")
+        );
+        cbForma.setPromptText("Forma de Pagamento");
+        cbForma.setValue("Dinheiro");
         TextArea txtObs = new TextArea();
         txtObs.setPromptText("Observações");
         txtObs.setPrefRowCount(3);
@@ -329,9 +336,18 @@ public class ContasReceberView extends BorderPane {
                     if (valor.compareTo(BigDecimal.ZERO) <= 0 || valor.compareTo(aberto) > 0) {
                         throw new IllegalArgumentException("Valor inválido");
                     }
-                    reciboService.registrar(fatura.getId(), valor, txtReferencia.getText(), txtObs.getText());
-                    faturaService.registrarRecebimento(fatura.getId(), valor, txtReferencia.getText());
-                    AlertUtils.showInfoAlert("Sucesso", "Recebimento registado.");
+                    if (cbForma.getValue() == null) {
+                        throw new IllegalArgumentException("Seleccione a forma de pagamento.");
+                    }
+                    Recibo salvo = reciboService.registrar(
+                            fatura.getId(),
+                            valor,
+                            converterMetodoPagamento(cbForma.getValue()),
+                            LocalDate.now(),
+                            txtReferencia.getText(),
+                            txtObs.getText()
+                    );
+                    AlertUtils.showInfoAlert("Recibo registado", "Recibo " + salvo.getNumero() + " gravado com sucesso.");
                     refreshData();
                     return true;
                 } catch (Exception ex) {
@@ -411,7 +427,7 @@ public class ContasReceberView extends BorderPane {
         Label lblTitulo = new Label("Recibo multi-fatura");
         lblTitulo.getStyleClass().add(Styles.TITLE_3);
 
-        VBox root = new VBox(12, lblTitulo, lblCliente, tabela, txtReferencia, txtObs);
+        VBox root = new VBox(12, lblTitulo, lblCliente, tabela, cbForma, txtReferencia, txtObs);
         root.setPadding(new Insets(16));
         root.setPrefWidth(720);
 
@@ -431,11 +447,22 @@ public class ContasReceberView extends BorderPane {
                         aloc.add(new ReciboService.AlocacaoItem(l.fatura.getId(), v));
                     }
                     if (aloc.isEmpty()) throw new IllegalArgumentException("Preencha pelo menos um valor.");
-                    Recibo r = reciboService.registrarMulti(faturaSemente.getId(), aloc, txtReferencia.getText(), txtObs.getText());
-                    for (ReciboService.AlocacaoItem it : aloc) {
-                        try { faturaService.registrarRecebimento(it.faturaId, it.valor, txtReferencia.getText()); } catch (Exception ignore) {}
+                    if (cbForma.getValue() == null) {
+                        throw new IllegalArgumentException("Seleccione a forma de pagamento.");
                     }
-                    AlertUtils.showInfoAlert("Sucesso", "Recibo " + r.getNumero() + " registado com " + aloc.size() + " alocações.");
+                    Recibo r = reciboService.registrarMulti(
+                            faturaSemente.getId(),
+                            aloc,
+                            converterMetodoPagamento(cbForma.getValue()),
+                            LocalDate.now(),
+                            txtReferencia.getText(),
+                            txtObs.getText()
+                    );
+                    AlertUtils.showInfoAlert(
+                            "Recibo multi-factura registado",
+                            "Recibo " + r.getNumero() + " gravado com " + aloc.size()
+                                    + " alocações e estados das facturas actualizados."
+                    );
                     refreshData();
                     return true;
                 } catch (Exception ex) {
@@ -445,6 +472,15 @@ public class ContasReceberView extends BorderPane {
             })
             .withCancelButton("Cancelar")
             .buildAndShow();
+    }
+
+    private MetodoPagamento converterMetodoPagamento(String forma) {
+        return switch (forma) {
+            case "Transferência" -> MetodoPagamento.TRANSFERENCIA_BANCARIA;
+            case "POS" -> MetodoPagamento.CARTAO_POS;
+            case "Cheque" -> MetodoPagamento.CHEQUE;
+            default -> MetodoPagamento.DINHEIRO;
+        };
     }
 
     private List<Fatura> faturaRepositoryAbertas(Long clienteId) {
