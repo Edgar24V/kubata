@@ -139,6 +139,7 @@ public class MainController {
     private PdvView pdvView;
     private ao.allon.kubata.faturacao.view.FaturasView faturasView;
     private ao.allon.kubata.faturacao.view.RecibosView recibosView;
+    private ao.allon.kubata.faturacao.view.ContasReceberView contasReceberView;
     private ao.allon.kubata.faturacao.view.SeriesView seriesView;
     private Consumer<String> notificationSink;
 
@@ -458,11 +459,6 @@ public class MainController {
     
     public void showPDV() {
         pdvController.setOnNavigateFaturas(this::showFaturas);
-        // Quando uma venda FR termina no PDV, actualiza as listas que já estão abertas.
-        pdvController.setOnInvoiceSaved(() -> {
-            if (faturasView != null) faturasView.refresh();
-            if (recibosView != null) recibosView.refresh();
-        });
         mainView.openOrFocusTab("pdv", "Frente de Caixa", () -> {
             if (pdvView == null) {
                 pdvView = new PdvView(pdvController);
@@ -648,8 +644,13 @@ public class MainController {
 
     public void showContasReceber() {
         mainView.openOrFocusTab("contas_receber", "Contas a Receber", () -> {
-            ao.allon.kubata.faturacao.view.ContasReceberView view = new ao.allon.kubata.faturacao.view.ContasReceberView(faturaService, reciboService, clienteService, sessionManager, jasperReportService, modalService);
-            return view;
+            if (contasReceberView == null) {
+                contasReceberView = new ao.allon.kubata.faturacao.view.ContasReceberView(
+                        faturaService, reciboService, clienteService, sessionManager, jasperReportService, modalService);
+            } else {
+                contasReceberView.refreshData();
+            }
+            return contasReceberView;
         });
         if (notificationSink != null) notificationSink.accept("Contas a Receber aberto");
     }
@@ -925,6 +926,37 @@ public class MainController {
         sessionManager.logout();
         stage.hide();
         switchToLogin();
+    }
+
+    /**
+     * Actualiza as listagens depois de a transacção do documento estar confirmada.
+     * O listener corre no thread do Spring; as operações JavaFX são encaminhadas
+     * para a Application Thread.
+     */
+    @org.springframework.transaction.event.TransactionalEventListener(
+            phase = org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT
+    )
+    public void onDocumentoFaturacaoGravado(
+            ao.allon.kubata.faturacao.events.DocumentoFaturacaoGravadoEvent event) {
+        javafx.application.Platform.runLater(() -> {
+            if (faturasView != null) faturasView.refresh();
+            if (contasReceberView != null) contasReceberView.refreshData();
+        });
+    }
+
+    /**
+     * Um Recibo confirmado actualiza o extracto, a factura, contas a receber
+     * e a lista de Recibos, qualquer que seja o formulário que o registou.
+     */
+    @org.springframework.transaction.event.TransactionalEventListener(
+            phase = org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT
+    )
+    public void onRecebimentoRegistado(ao.allon.kubata.core.events.RecebimentoRegistadoEvent event) {
+        javafx.application.Platform.runLater(() -> {
+            if (faturasView != null) faturasView.refresh();
+            if (recibosView != null) recibosView.refresh();
+            if (contasReceberView != null) contasReceberView.refreshData();
+        });
     }
 
     @EventListener
