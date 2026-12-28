@@ -1,6 +1,7 @@
 package ao.allon.kubata.faturacao.service;
 
 import ao.allon.kubata.core.events.FaturaEmitidaEvent;
+import ao.allon.kubata.faturacao.events.DocumentoFaturacaoGravadoEvent;
 import ao.allon.kubata.core.events.NotaCreditoEmitidaEvent;
 import ao.allon.kubata.core.repository.PlanoContaRepository;
 import ao.allon.kubata.core.service.ContabilidadeService;
@@ -100,6 +101,26 @@ class FaturaServiceTest {
     }
 
     @Test
+    void salvar_DevePublicarEventoAposPersistenciaEAssociarLinhas() {
+        ItemFatura linha = new ItemFatura();
+        linha.setDescricao("Serviço sem referência");
+        linha.setQuantidade(1);
+        linha.setPrecoUnitario(new BigDecimal("750.00"));
+        linha.setPercentualIva(new BigDecimal("14.00"));
+
+        fatura.getItens().clear();
+        fatura.getItens().add(linha);
+
+        Fatura salva = faturaService.salvar(fatura);
+
+        assertSame(fatura, salva);
+        assertSame(fatura, linha.getFatura(),
+                "Cada linha deve apontar para a factura antes do cascade JPA.");
+        verify(faturaRepository).save(fatura);
+        verify(eventPublisher).publishEvent(any(DocumentoFaturacaoGravadoEvent.class));
+    }
+
+    @Test
     void emitirFatura_DevePublicarEventoESetarStatusEmitida() throws Exception {
         Serie serie = serie(TipoDocumento.FATURA);
         lenient().when(serieService.findPadrao(TipoDocumento.FATURA)).thenReturn(Optional.of(serie));
@@ -110,6 +131,7 @@ class FaturaServiceTest {
 
         assertEquals(StatusFatura.EMITIDA, res.getStatus());
         verify(eventPublisher, times(1)).publishEvent(any(FaturaEmitidaEvent.class));
+        verify(eventPublisher, times(1)).publishEvent(any(DocumentoFaturacaoGravadoEvent.class));
         verify(faturaRepository, times(1)).save(any(Fatura.class));
     }
 
