@@ -7,11 +7,10 @@ import java.util.Locale;
  *
  * <p>Formatos aceites:</p>
  * <ul>
- *   <li><b>Consumidor Final:</b> {@code 999999999} (9 dígitos).</li>
- *   <li><b>Pessoa Colectiva (Empresa):</b> 10 dígitos numéricos (ex.: {@code 5419999991}, {@code 5000123456}).</li>
- *   <li><b>Pessoa Singular (BI / NIF pessoal):</b> 14 caracteres no formato do BI angolano
- *       ({@code 9 dígitos + 2 letras + 3 dígitos}, ex.: {@code 001234567LA042})
- *       ou 10 dígitos numéricos.</li>
+ *   <li><b>Consumidor Final:</b> {@code 999999999} (marcador interno aceite pelo Kubata).</li>
+ *   <li><b>Pessoa Colectiva / NIF sequencial:</b> 10 dígitos numéricos (ex.: {@code 5000000000}).</li>
+ *   <li><b>Pessoa Singular:</b> BI de 14 caracteres ({@code 9 dígitos + 2 letras + 3 dígitos}).</li>
+ *   <li>Não se aplica um dígito de controlo genérico: o formato é verificado estruturalmente.</li>
  * </ul>
  */
 public class AngolaValidationUtils {
@@ -66,10 +65,7 @@ public class AngolaValidationUtils {
         if (clean.matches(REGEX_NIF_10_DIGITOS) && !isAllSameDigit(clean)) {
             return null;
         }
-        if (clean.matches(REGEX_NIF_9_DIGITOS) && !isAllSameDigit(clean)) {
-            return null;
-        }
-        return "NIF de empresa inválido. Deve conter 10 dígitos numéricos (ex.: 5419999991).";
+        return "NIF de empresa inválido. Deve conter 10 dígitos numéricos.";
     }
 
     public static String validatePessoaSingularNifMessage(String nif) {
@@ -106,11 +102,8 @@ public class AngolaValidationUtils {
             }
             return null;
         }
-        if (clean.matches(REGEX_NIF_9_DIGITOS) && !isAllSameDigit(clean)) {
-            return null;
-        }
-        return "NIF inválido segundo as normas angolanas (AGT). "
-                + "Use 10 dígitos numéricos (empresa/singular), BI de 14 caracteres (ex.: 001234567LA042) ou 999999999 (Consumidor Final).";
+        return "NIF inválido segundo os formatos publicados para Angola. "
+                + "Use 10 dígitos numéricos, BI de 14 caracteres ou 999999999 (Consumidor Final).";
     }
 
     public static TipoNif classificarNif(String nif) {
@@ -124,7 +117,7 @@ public class AngolaValidationUtils {
         if (clean.matches(REGEX_BI_SINGULAR)) {
             return TipoNif.PESSOA_SINGULAR;
         }
-        if ((clean.matches(REGEX_NIF_10_DIGITOS) || clean.matches(REGEX_NIF_9_DIGITOS)) && !isAllSameDigit(clean)) {
+        if (clean.matches(REGEX_NIF_10_DIGITOS) && !isAllSameDigit(clean)) {
             return clean.startsWith("5") ? TipoNif.EMPRESA : TipoNif.PESSOA_SINGULAR;
         }
         return TipoNif.INVALIDO;
