@@ -95,6 +95,47 @@ class ReciboServiceTest {
     }
 
     @Test
+    void registrar_DeveMarcarFacturaComoPagaQuandoSaldoFicaLiquidado() {
+        Fatura f = new Fatura();
+        f.setId(4L);
+        f.setTipoDocumento(TipoDocumento.FATURA);
+        f.setStatus(ao.allon.kubata.faturacao.domain.enums.StatusFatura.EMITIDA);
+        f.setTotal(new BigDecimal("2000.00"));
+        when(faturaRepository.findById(4L)).thenReturn(Optional.of(f));
+        when(reciboAlocacaoRepository.sumValorByFaturaId(4L)).thenReturn(new BigDecimal("500.00"));
+        when(reciboRepository.save(any(Recibo.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Recibo r = reciboService.registrar(4L, new BigDecimal("1500.00"), "REF-LIQUIDACAO", "Último pagamento");
+
+        assertNotNull(r);
+        assertEquals(ao.allon.kubata.faturacao.domain.enums.StatusFatura.PAGA, f.getStatus());
+        verify(faturaRepository).save(f);
+    }
+
+    @Test
+    void registrarMulti_DeveValidarSaldoConsolidadoDaMesmaFactura() {
+        Fatura f = new Fatura();
+        f.setId(5L);
+        f.setTipoDocumento(TipoDocumento.FATURA);
+        f.setTotal(new BigDecimal("1000.00"));
+        when(faturaRepository.findById(5L)).thenReturn(Optional.of(f));
+        when(reciboAlocacaoRepository.sumValorByFaturaId(5L)).thenReturn(BigDecimal.ZERO);
+
+        assertThrows(IllegalArgumentException.class, () -> reciboService.registrarMulti(
+                5L,
+                List.of(
+                        new ReciboService.AlocacaoItem(5L, new BigDecimal("600.00")),
+                        new ReciboService.AlocacaoItem(5L, new BigDecimal("500.00"))
+                ),
+                "REF-MULTI",
+                "Teste de saldo acumulado"
+        ));
+
+        verify(reciboRepository, never()).save(any(Recibo.class));
+        verify(reciboAlocacaoRepository, never()).saveAll(any());
+    }
+
+    @Test
     void findByPeriodo_DeveRetornarLista() {
         when(reciboRepository.findByDataRecebimentoBetween(any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(List.of(new Recibo(), new Recibo()));
