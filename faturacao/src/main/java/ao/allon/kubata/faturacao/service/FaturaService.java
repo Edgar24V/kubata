@@ -144,6 +144,7 @@ public class FaturaService {
         return faturaRepository.countByStatus(StatusFatura.RASCUNHO);
     }
 
+    @Transactional(readOnly = true)
     public List<Fatura> findAll() {
         return faturaRepository.findAll();
     }
@@ -243,22 +244,70 @@ public class FaturaService {
     
     @Transactional
     public Fatura salvar(Fatura fatura) {
+        if (fatura == null) {
+            throw new IllegalArgumentException("O documento a gravar não pode ser nulo.");
+        }
+        if (fatura.getTipoDocumento() == null) {
+            fatura.setTipoDocumento(TipoDocumento.FATURA);
+        }
+        if (fatura.getCliente() == null) {
+            throw new IllegalArgumentException("Seleccione o cliente/destinatário antes de gravar o documento.");
+        }
+        if (fatura.getDataEmissao() == null) {
+            throw new IllegalArgumentException("A data de emissão é obrigatória.");
+        }
+        if (fatura.getDataVencimento() == null) {
+            fatura.setDataVencimento(fatura.getDataEmissao());
+        }
+
         if (fatura.getId() != null) {
             Fatura existente = faturaRepository.findById(fatura.getId())
-                    .orElseThrow(() -> new IllegalArgumentException("Fatura não encontrada"));
-            
-            // Regra de Imutabilidade AGT: Não permitir alteração de documentos assinados
-            if (existente.getStatus() == StatusFatura.EMITIDA || existente.getStatus() == StatusFatura.PAGA || existente.getStatus() == StatusFatura.CANCELADA) {
+                    .orElseThrow(() -> new IllegalArgumentException("Documento não encontrado: " + fatura.getId()));
+
+            // Regra de Imutabilidade AGT: documentos assinados não podem ser alterados.
+            if (existente.getStatus() == StatusFatura.EMITIDA
+                    || existente.getStatus() == StatusFatura.PAGA
+                    || existente.getStatus() == StatusFatura.CANCELADA) {
                 if (existente.getHash() != null && !existente.getHash().isEmpty()) {
-                    throw new IllegalStateException("Regra de Integridade AGT: Documentos assinados não podem ser alterados.");
+                    throw new IllegalStateException(
+                            "Regra de Integridade AGT: documentos assinados não podem ser alterados."
+                    );
                 }
             }
         }
 
-        if (fatura.getNumero() == null) {
-            fatura.setNumero("TEMP-" + UUID.randomUUID().toString());
+        if (fatura.getNumero() == null || fatura.getNumero().isBlank()) {
+            fatura.setNumero("TEMP-" + UUID.randomUUID());
         }
+
+        // Garante a relação bidireccional antes do cascade do JPA. Sem isto,
+        // linhas criadas no formulário podem chegar ao repositório sem fatura_id.
+        for (ItemFatura item : fatura.getItens()) {
+            if (item == null) {
+                throw new IllegalArgumentException("O documento contém uma linha vazia.");
+            }
+            item.setFatura(fatura);
+            preencherDadosFiscais(item);
+            if (item.getDescricao() == null || item.getDescricao().isBlank()) {
+                throw new IllegalArgumentException("A descrição de cada artigo é obrigatória.");
+            }
+            if (item.getQuantidade() == null || item.getQuantidade() <= 0) {
+                throw new IllegalArgumentException("A quantidade de cada artigo deve ser superior a zero.");
+            }
+            if (item.getPrecoUnitario() == null || item.getPrecoUnitario().compareTo(BigDecimal.ZERO) < 0) {
+                throw new IllegalArgumentException("O preço unitário de cada artigo deve ser zero ou superior.");
+            }
+            if (item.getPercentualIva() == null) {
+                throw new IllegalArgumentException(
+                        "O artigo '" + item.getDescricao() + "' não tem taxa de IVA configurada."
+                );
+            }
+            item.calculateTotals();
+        }
+
         fatura.recalculateTotals();
+        // O método é transaccional: erros SQL/constraints são devolvidos ao
+        // formulário antes de este mostrar a confirmação e actualizar a tabela.
         return faturaRepository.save(fatura);
     }
 
@@ -579,7 +628,12 @@ public class FaturaService {
      */
     private void validarCodigosIsencao(Fatura fatura) {
         for (ItemFatura item : fatura.getItens()) {
-            if (item.getTaxaIva() != null && item.getTaxaIva().compareTo(BigDecimal.ZERO) == 0) {
+            if (item.getTaxaIva() == null) {
+                throw new IllegalStateException(
+                        "O artigo '" + item.getDescricao() + "' não tem taxa de IVA configurada."
+                );
+            }
+            if (item.getTaxaIva().compareTo(BigDecimal.ZERO) == 0) {
                 String codigo = item.getCodigoIsencao();
                 if (codigo == null || codigo.trim().isEmpty()) {
                     throw new IllegalStateException(
