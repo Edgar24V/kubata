@@ -753,7 +753,6 @@ public class NovaFaturaView extends BorderPane {
             prepararFatura();
             faturaAtual = faturaService.salvarEEmitir(faturaAtual);
             modalService.create()
-                    .title("Sucesso")
                     .title("Documento emitido")
                     .content(new Label(tipoDocumento.getCodigo() + " " + faturaAtual.getNumero() + " emitido e gravado com sucesso."))
                     .autoSize()
