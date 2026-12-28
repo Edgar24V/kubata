@@ -160,6 +160,7 @@ public class PdvController {
     private Runnable onStatusChanged;
     private Runnable onMetricsChanged;
     private Runnable onNavigateFaturas;
+    private Runnable onInvoiceSaved;
     private final java.util.prefs.Preferences prefs = java.util.prefs.Preferences.userRoot().node("ao/allon/kubata/pdv");
     private volatile boolean autoPrint = true;
     private volatile String selectedPrinterName = null;
@@ -185,6 +186,14 @@ public class PdvController {
 
     public void setOnNavigateFaturas(Runnable callback) {
         this.onNavigateFaturas = callback;
+    }
+
+    /**
+     * Callback externo disparado depois de uma venda ser gravada com sucesso.
+     * Mantém separado o callback onMetricsChanged, usado pela própria PdvView.
+     */
+    public void setOnInvoiceSaved(Runnable callback) {
+        this.onInvoiceSaved = callback;
     }
 
     public boolean isCaixaAberto() {
@@ -920,6 +929,7 @@ public class PdvController {
                 documentoOrigemId = null;
                 carrinho.clear();
                 if (onMetricsChanged != null) onMetricsChanged.run();
+                if (onInvoiceSaved != null) onInvoiceSaved.run();
 
                 javafx.scene.control.CheckBox chkDuplicado = new javafx.scene.control.CheckBox(
                         "Imprimir também 2ª via (DUPLICADO) para o cliente — norma AGT");
