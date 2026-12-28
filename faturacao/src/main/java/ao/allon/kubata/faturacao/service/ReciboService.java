@@ -126,11 +126,19 @@ public class ReciboService {
 
             Fatura f = faturaRepository.findById(it.faturaId)
                     .orElseThrow(() -> new IllegalArgumentException("Factura não encontrada: " + it.faturaId));
-            if (f.getTipoDocumento() != null && !f.getTipoDocumento().permiteRecibo()) {
+            if (f.getTipoDocumento() == null || !f.getTipoDocumento().permiteRecibo()) {
                 throw new IllegalStateException(
                         "A emissão de Recibo (RC) não é permitida sobre "
-                                + f.getTipoDocumento().getDescricao() + " (" + f.getTipoDocumento().getCodigo() + "). "
-                                + "Apenas Facturas (FT) e Notas de Débito (ND) podem receber RC."
+                                + (f.getTipoDocumento() != null
+                                    ? f.getTipoDocumento().getDescricao() + " (" + f.getTipoDocumento().getCodigo() + ")"
+                                    : "um documento sem tipo fiscal definido")
+                                + ". Apenas Facturas (FT) e Notas de Débito (ND) podem receber RC."
+                );
+            }
+            if (f.getStatus() != ao.allon.kubata.faturacao.domain.enums.StatusFatura.EMITIDA
+                    && f.getStatus() != ao.allon.kubata.faturacao.domain.enums.StatusFatura.PROCESSADA) {
+                throw new IllegalStateException(
+                        "Só é possível emitir Recibo (RC) sobre uma factura ou nota de débito emitida e ainda não liquidada."
                 );
             }
             if (f.getStatus() == ao.allon.kubata.faturacao.domain.enums.StatusFatura.CANCELADA
