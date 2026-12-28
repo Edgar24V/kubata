@@ -9,6 +9,7 @@ import ao.allon.kubata.faturacao.domain.enums.TipoDocumento;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
 import ao.allon.kubata.faturacao.repository.ItemFaturaRepository;
 import ao.allon.kubata.core.events.DocumentoLinha;
+import ao.allon.kubata.faturacao.events.DocumentoFaturacaoGravadoEvent;
 import ao.allon.kubata.core.events.FaturaEmitidaEvent;
 import ao.allon.kubata.core.events.NotaCreditoEmitidaEvent;
 import ao.allon.kubata.faturacao.domain.enums.DocumentCancelReason;
@@ -129,7 +130,8 @@ public class FaturaService {
             documento.setStatus(StatusFatura.PROCESSADA);
             documento.setObservacoes((documento.getObservacoes() != null ? documento.getObservacoes() + " | " : "") 
                 + "Importado no PDV e convertido em fatura: " + referencia);
-            faturaRepository.save(documento);
+            Fatura salvo = faturaRepository.save(documento);
+            publicarDocumentoGravado(salvo);
         }
     }
 
@@ -310,7 +312,19 @@ public class FaturaService {
         fatura.recalculateTotals();
         // O método é transaccional: erros SQL/constraints são devolvidos ao
         // formulário antes de este mostrar a confirmação e actualizar a tabela.
-        return faturaRepository.save(fatura);
+        Fatura salva = faturaRepository.save(fatura);
+        publicarDocumentoGravado(salva);
+        return salva;
+    }
+
+    /**
+     * Notifica as vistas do ERP depois de a transacção confirmar.
+     * Os listeners usam AFTER_COMMIT e não consultam dados ainda não persistidos.
+     */
+    private void publicarDocumentoGravado(Fatura fatura) {
+        if (fatura != null && fatura.getId() != null) {
+            eventPublisher.publishEvent(new DocumentoFaturacaoGravadoEvent(fatura.getId()));
+        }
     }
 
     @Transactional
@@ -337,7 +351,9 @@ public class FaturaService {
         } catch (Exception ignore) {
             // não bloquear criação
         }
-        return faturaRepository.save(fatura);
+        Fatura salva = faturaRepository.save(fatura);
+        publicarDocumentoGravado(salva);
+        return salva;
     }
 
     private void preencherDadosFiscais(ItemFatura item) {
@@ -370,7 +386,9 @@ public class FaturaService {
 
         preencherDadosFiscais(item);
         fatura.addItem(item);
-        return faturaRepository.save(fatura);
+        Fatura salva = faturaRepository.save(fatura);
+        publicarDocumentoGravado(salva);
+        return salva;
     }
 
     @Transactional
@@ -380,7 +398,9 @@ public class FaturaService {
                 .orElseThrow(() -> new IllegalArgumentException("Fatura não encontrada"));
 
         processarEmissao(fatura);
-        return faturaRepository.save(fatura);
+        Fatura emitida = faturaRepository.save(fatura);
+        publicarDocumentoGravado(emitida);
+        return emitida;
     }
     
     @Transactional
@@ -833,7 +853,8 @@ public class FaturaService {
         fatura.setDocumentCancelReason(reason != null ? reason : DocumentCancelReason.INCORRETA_IDENTIFICACAO);
         fatura.setMotivoCancelamento(motivo);
         fatura.setDataCancelamento(LocalDateTime.now());
-        faturaRepository.save(fatura);
+        Fatura cancelada = faturaRepository.save(fatura);
+        publicarDocumentoGravado(cancelada);
         
         // Estornar estoque se necessário
         for (ItemFatura item : fatura.getItens()) {
@@ -867,7 +888,9 @@ public class FaturaService {
         String obs = fatura.getObservacoes();
         String extra = "Recebimento: " + valorRecebido + (referencia != null ? " (" + referencia + ")" : "");
         fatura.setObservacoes(obs == null || obs.isEmpty() ? extra : (obs + " | " + extra));
-        return faturaRepository.save(fatura);
+        Fatura atualizada = faturaRepository.save(fatura);
+        publicarDocumentoGravado(atualizada);
+        return atualizada;
     }
     
     @Transactional
