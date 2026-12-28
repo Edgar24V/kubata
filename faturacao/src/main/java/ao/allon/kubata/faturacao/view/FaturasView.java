@@ -76,15 +76,9 @@ public class FaturasView extends BorderPane {
     private final AGTElectronicInvoiceService agtElectronicInvoiceService;
 
     private java.util.function.Consumer<Long> onOpenDocumento;
-    private Runnable onReciboSalvo;
 
     public void setOnOpenDocumento(java.util.function.Consumer<Long> onOpenDocumento) {
         this.onOpenDocumento = onOpenDocumento;
-    }
-
-    /** Actualiza a listagem de Recibos quando um recebimento é registado nesta vista. */
-    public void setOnReciboSalvo(Runnable onReciboSalvo) {
-        this.onReciboSalvo = onReciboSalvo;
     }
 
     private final DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", new Locale("pt", "AO"));
@@ -1043,7 +1037,6 @@ public class FaturasView extends BorderPane {
                         );
                         Platform.runLater(() -> {
                             refresh();
-                            if (onReciboSalvo != null) onReciboSalvo.run();
                             AlertUtils.showInfoAlert(
                                     "Recibo gravado",
                                     "O recibo " + salvo.getNumero()
