@@ -1306,6 +1306,8 @@ public class FaturasView extends BorderPane {
      */
     public void refresh() {
         loadData();
+        applyFilters();
+        refreshKPIs();
     }
 
     public void applyFilter(String q) {
