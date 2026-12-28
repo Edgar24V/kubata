@@ -539,7 +539,7 @@ public class NotasDebitoView extends BorderPane {
                 item.calculateTotals();
                 itens.add(item);
                 tvItens.refresh();
-                recalcularTotal();
+                recalcularTotal.run();
 
                 txtDescricao.clear();
                 txtQuantidade.setText("1");
@@ -561,7 +561,7 @@ public class NotasDebitoView extends BorderPane {
             ItemFatura seleccionada = tvItens.getSelectionModel().getSelectedItem();
             if (seleccionada != null) {
                 itens.remove(seleccionada);
-                recalcularTotal();
+                recalcularTotal.run();
             }
         });
 
