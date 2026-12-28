@@ -1024,6 +1024,10 @@ public class FaturasView extends BorderPane {
                     return false;
                 }
 
+                MetodoPagamento metodoPagamento = cbMetodo.getValue();
+                LocalDate dataRecebimento = dpData.getValue();
+                String referencia = txtReferencia.getText();
+                String observacoes = txtObservacoes.getText();
                 String loadingId = loadingService.showLoading(
                         "A gravar recibo...",
                         LoadingScreen.LoadingStyle.SPINNER
@@ -1033,10 +1037,10 @@ public class FaturasView extends BorderPane {
                         ao.allon.kubata.faturacao.domain.Recibo salvo = reciboService.registrar(
                                 f.getId(),
                                 valor,
-                                cbMetodo.getValue(),
-                                dpData.getValue(),
-                                txtReferencia.getText(),
-                                txtObservacoes.getText()
+                                metodoPagamento,
+                                dataRecebimento,
+                                referencia,
+                                observacoes
                         );
                         Platform.runLater(() -> {
                             refresh();
