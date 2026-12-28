@@ -111,9 +111,43 @@ public class NovaFaturaView extends BorderPane {
         faturaAtual.setDataEmissao(LocalDate.now());
         faturaAtual.setDataVencimento(LocalDate.now().plusDays(30));
         setPadding(new Insets(16));
+        setTop(buildDocumentHeader());
         setCenter(buildBody());
         setBottom(buildFooter());
         atualizarTotais();
+    }
+
+    private VBox buildDocumentHeader() {
+        String codigo = tipoDocumento != null ? tipoDocumento.getCodigo() : "FT";
+        String titulo = tipoDocumento != null ? tipoDocumento.getDescricao() : "Fatura";
+
+        Label badge = new Label(codigo);
+        badge.setStyle("-fx-background-color: #217346; -fx-text-fill: white; -fx-font-weight: bold; "
+                + "-fx-font-size: 13px; -fx-padding: 5 11 5 11; -fx-background-radius: 6;");
+
+        Label lblTitulo = new Label("Emissão de " + titulo);
+        lblTitulo.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: #1E293B;");
+
+        boolean informativo = tipoDocumento != null && tipoDocumento.isDocumentoInformativo();
+        Label lblSub = new Label(informativo
+                ? "⚠ " + tipoDocumento.getLegendaAgt() + " (Documento informativo — pode ser convertido em FT/FR.)"
+                : "Documento fiscal conforme normas da AGT / SAF-T-AO.");
+        lblSub.setStyle(informativo
+                ? "-fx-font-size: 12px; -fx-text-fill: #B45309; -fx-font-weight: bold;"
+                : "-fx-font-size: 12px; -fx-text-fill: #64748B;");
+        lblSub.setWrapText(true);
+
+        VBox text = new VBox(2, lblTitulo, lblSub);
+        HBox row = new HBox(12, badge, text);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        VBox header = new VBox(row);
+        header.setPadding(new Insets(12, 16, 12, 16));
+        header.setStyle("-fx-background-color: " + (informativo ? "#FFFBEB" : "#F4F9F6")
+                + "; -fx-border-color: " + (informativo ? "#FCD34D" : "#CBE2D3")
+                + "; -fx-border-radius: 8; -fx-background-radius: 8;");
+        BorderPane.setMargin(header, new Insets(0, 0, 12, 0));
+        return header;
     }
 
     private VBox buildBody() {
@@ -230,25 +264,45 @@ public class NovaFaturaView extends BorderPane {
         tabelaItens.setData(itensObservable);
         VBox.setVgrow(tabelaItens, Priority.ALWAYS);
 
-        HBox totals = new HBox(20, new Label("Subtotal"), lblSubtotal, new Label("IVA"), lblTotalIva, new Label("Total"), lblTotalGeral);
-        totals.setAlignment(Pos.CENTER_RIGHT);
-        totals.setPadding(new Insets(8, 0, 0, 0));
+        lblSubtotal.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #334155;");
+        lblTotalIva.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #334155;");
+        lblTotalGeral.setStyle("-fx-font-weight: bold; -fx-font-size: 18px; -fx-text-fill: #217346;");
 
-        root.getChildren().addAll(form, new Separator(), addBox, tabelaItens, totals);
+        HBox totals = new HBox(20,
+                new Label("Subtotal:"), lblSubtotal,
+                new Label("IVA:"), lblTotalIva,
+                new Label("TOTAL GERAL:"), lblTotalGeral);
+        totals.setAlignment(Pos.CENTER_RIGHT);
+        totals.setPadding(new Insets(12, 16, 12, 16));
+        totals.setStyle("-fx-background-color: #F4F9F6; -fx-border-color: #CBE2D3; -fx-border-radius: 8; -fx-background-radius: 8;");
+
+        VBox formCard = new VBox(8, form);
+        formCard.setPadding(new Insets(12, 14, 12, 14));
+        formCard.setStyle("-fx-background-color: white; -fx-border-color: #E2E8F0; -fx-border-radius: 8; -fx-background-radius: 8;");
+
+        VBox addCard = new VBox(8, addBox);
+        addCard.setPadding(new Insets(10, 14, 10, 14));
+        addCard.setStyle("-fx-background-color: #F8FAFC; -fx-border-color: #E2E8F0; -fx-border-radius: 8; -fx-background-radius: 8;");
+
+        root.getChildren().addAll(formCard, addCard, tabelaItens, totals);
         return root;
     }
 
     private HBox buildFooter() {
         HBox box = new HBox(10);
         box.setAlignment(Pos.CENTER_RIGHT);
-        
+        box.setPadding(new Insets(12, 0, 0, 0));
+
         btnRascunho.getStyleClass().addAll(Styles.BUTTON_OUTLINED);
+        btnRascunho.setGraphic(new FontIcon(Feather.SAVE));
         btnRascunho.setOnAction(e -> handleSalvarRascunho());
 
         btnSalvar.getStyleClass().addAll(Styles.SUCCESS);
-        btnSalvar.setText(tipoDocumento == TipoDocumento.PRO_FORMA ? "Emitir Pró-Forma" : "Emitir");
+        btnSalvar.setGraphic(new FontIcon(Feather.CHECK_CIRCLE));
+        String textoEmitir = tipoDocumento == null ? "Emitir" : "Emitir " + tipoDocumento.getDescricao();
+        btnSalvar.setText(textoEmitir);
         btnSalvar.setOnAction(e -> handleEmitir());
-        
+
         box.getChildren().addAll(btnRascunho, btnSalvar);
         return box;
     }

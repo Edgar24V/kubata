@@ -39,6 +39,31 @@ public class GlobalExceptionHandler {
 
     private static void showErrorDialog(Throwable throwable) {
         try {
+            Throwable cause = (throwable instanceof ao.allon.kubata.core.exception.ForbiddenActionException
+                    || throwable instanceof SecurityException)
+                    ? throwable
+                    : (throwable.getCause() instanceof ao.allon.kubata.core.exception.ForbiddenActionException
+                            || throwable.getCause() instanceof SecurityException)
+                            ? throwable.getCause()
+                            : null;
+
+            if (cause != null) {
+                String msg = cause.getMessage() == null || cause.getMessage().isBlank()
+                        ? "A sua conta não possui permissão para executar esta acção."
+                        : cause.getMessage();
+                if (!msg.toLowerCase(java.util.Locale.ROOT).contains("como resolver")) {
+                    msg = msg + "\n\nComo resolver:\n"
+                            + "1. Aceda a Segurança → Perfis ou Utilizadores no Kubata Administrator.\n"
+                            + "2. Atribua a permissão necessária ao seu perfil e verifique a licença activa em Segurança → Licenças.";
+                }
+                javafx.scene.control.Alert alert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.WARNING);
+                alert.setTitle("Permissão necessária");
+                alert.setHeaderText("Acesso restringido — Porquê e como resolver");
+                alert.setContentText(msg);
+                alert.showAndWait();
+                return;
+            }
+
             javafx.scene.control.Alert alert = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.ERROR);
             alert.setTitle("Erro Inesperado");
             alert.setHeaderText("Ocorreu um erro inesperado");

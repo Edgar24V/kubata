@@ -216,7 +216,28 @@ final class PdvPaymentDialog extends HBox {
         Label help = new Label(methodHelp(selectedMethod));
         help.getStyleClass().add("pdv-payment-info");
         help.setWrapText(true);
-        dynamicContent.getChildren().addAll(section, amountLabel, inputRow, help);
+        dynamicContent.getChildren().addAll(section, amountLabel, inputRow);
+
+        if (selectedMethod == MetodoPagamento.DINHEIRO) {
+            FlowPane quickCash = new FlowPane(6, 6);
+            Button btnExato = new Button("Exato");
+            btnExato.getStyleClass().add("button-outlined");
+            btnExato.setOnAction(e -> singleAmountField.setText(formatInput(total)));
+            quickCash.getChildren().add(btnExato);
+            for (int v : new int[]{1000, 2000, 5000, 10000, 20000}) {
+                Button b = new Button("+" + String.format("%,d", v).replace(',', '.'));
+                b.getStyleClass().add("button-outlined");
+                final BigDecimal inc = BigDecimal.valueOf(v);
+                b.setOnAction(e -> {
+                    BigDecimal cur = PdvDialogs.parse(singleAmountField.getText());
+                    singleAmountField.setText(formatInput(cur.add(inc)));
+                });
+                quickCash.getChildren().add(b);
+            }
+            dynamicContent.getChildren().add(quickCash);
+        }
+
+        dynamicContent.getChildren().add(help);
         singleAmountField.textProperty().addListener((o, oldValue, newValue) -> updateSummary());
         Platform.runLater(() -> {
             singleAmountField.requestFocus();

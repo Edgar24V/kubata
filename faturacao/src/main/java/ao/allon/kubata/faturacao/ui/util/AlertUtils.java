@@ -114,6 +114,10 @@ public final class AlertUtils {
     }
 
     public static void showError(String title, String message) {
+        if (isPermissionMessage(title, message)) {
+            showPermissionDenied(title, message);
+            return;
+        }
         Platform.runLater(() -> {
             ModalManager mm = modalManagerOrNull();
             if (mm != null) {
@@ -128,8 +132,12 @@ public final class AlertUtils {
                     .buildAndShow();
         });
     }
-    
+
     public static void showWarning(String title, String message) {
+        if (isPermissionMessage(title, message)) {
+            showPermissionDenied(title, message);
+            return;
+        }
         Platform.runLater(() -> {
             ModalManager mm = modalManagerOrNull();
             if (mm != null) {
@@ -139,6 +147,89 @@ public final class AlertUtils {
             getModalServiceOrThrow().create()
                     .title(title)
                     .content(buildMessageContent(icon(Feather.ALERT_TRIANGLE, Styles.WARNING), "Atenção", message, null))
+                    .autoSize()
+                    .withCloseButton()
+                    .buildAndShow();
+        });
+    }
+
+    private static boolean isPermissionMessage(String title, String message) {
+        String t = title == null ? "" : title.toLowerCase(java.util.Locale.ROOT);
+        String m = message == null ? "" : message.toLowerCase(java.util.Locale.ROOT);
+        return t.contains("acesso negado")
+                || t.contains("sem permissão")
+                || t.contains("sem permissao")
+                || m.contains("não tem permissão")
+                || m.contains("nao tem permissao")
+                || m.contains("não está licenciado");
+    }
+
+    /**
+     * Abre um modal estruturado explicando o porquê da recusa de permissão
+     * e os passos exactos para resolver no Kubata Administrator.
+     */
+    public static void showPermissionDenied(String title, String message) {
+        Platform.runLater(() -> {
+            String raw = (message == null || message.isBlank())
+                    ? "A sua conta não possui permissão para executar esta operação."
+                    : message.trim();
+
+            String reason;
+            String resolution;
+            String[] parts = raw.split("\\R\\R+", 2);
+            if (parts.length == 2 && parts[1].toLowerCase(java.util.Locale.ROOT).contains("como resolver")) {
+                reason = parts[0].trim();
+                resolution = parts[1].replaceFirst("(?i)^como resolver:?\\s*", "").trim();
+            } else {
+                reason = raw;
+                resolution = "1. Abra o Kubata Administrator.\n"
+                        + "2. Verifique em Segurança → Licenças se a edição activa inclui este módulo.\n"
+                        + "3. Verifique em Segurança → Perfis / Utilizadores se a sua conta tem a permissão necessária.\n"
+                        + "4. Volte a iniciar sessão para aplicar as alterações.";
+            }
+
+            VBox whyBox = new VBox(4);
+            whyBox.setPadding(new Insets(10, 12, 10, 12));
+            whyBox.setStyle("-fx-background-color: #FEF2F2; -fx-border-color: #FECACA; -fx-border-radius: 6; -fx-background-radius: 6;");
+            Label whyTitle = new Label("Porquê isto aconteceu?");
+            whyTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #991B1B;");
+            Label whyText = new Label(reason);
+            whyText.setWrapText(true);
+            whyText.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #374151;");
+            whyBox.getChildren().addAll(whyTitle, whyText);
+
+            VBox howBox = new VBox(4);
+            howBox.setPadding(new Insets(10, 12, 10, 12));
+            howBox.setStyle("-fx-background-color: #F0FDF4; -fx-border-color: #BBF7D0; -fx-border-radius: 6; -fx-background-radius: 6;");
+            Label howTitle = new Label("Como resolver");
+            howTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #166534;");
+            Label howText = new Label(resolution);
+            howText.setWrapText(true);
+            howText.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #374151;");
+            howBox.getChildren().addAll(howTitle, howText);
+
+            VBox body = new VBox(12, whyBox, howBox);
+            body.setPadding(new Insets(4, 0, 2, 0));
+
+            String modalTitle = (title == null || title.isBlank()) ? "Permissão necessária" : title;
+
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showModal(
+                        body,
+                        new ModalManager.ModalConfig()
+                                .title(modalTitle)
+                                .icon(Feather.SHIELD_OFF)
+                                .tone(ModalManager.ModalTone.WARNING)
+                                .size(540, 320)
+                                .minSize(440, 260)
+                                .singleButton("Entendido")
+                );
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title(modalTitle)
+                    .content(buildMessageContent(icon(Feather.SHIELD_OFF, Styles.WARNING), "Acesso restringido", null, body))
                     .autoSize()
                     .withCloseButton()
                     .buildAndShow();

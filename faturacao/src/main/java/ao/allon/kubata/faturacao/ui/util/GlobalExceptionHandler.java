@@ -1,6 +1,7 @@
 package ao.allon.kubata.faturacao.ui.util;
 
 import ao.allon.kubata.core.exception.AppBusinessException;
+import ao.allon.kubata.core.exception.ForbiddenActionException;
 import ao.allon.kubata.core.exception.SessionExpiredException;
 import javafx.application.Platform;
 import ao.allon.kubata.faturacao.ui.util.AlertUtils;
@@ -51,6 +52,17 @@ public class GlobalExceptionHandler {
                     ? throwable : throwable.getCause();
             AlertUtils.showError("Sessão expirada", expirada.getMessage());
             aoExpirarSessao.run();
+            return;
+        }
+
+        // Se for erro/aviso de permissão, abre modal explicativo (Porquê + Como resolver)
+        if (throwable instanceof ForbiddenActionException
+                || throwable.getCause() instanceof ForbiddenActionException
+                || throwable instanceof SecurityException
+                || throwable.getCause() instanceof SecurityException) {
+            Throwable forbidden = (throwable instanceof ForbiddenActionException || throwable instanceof SecurityException)
+                    ? throwable : throwable.getCause();
+            AlertUtils.showPermissionDenied("Acesso negado", forbidden.getMessage());
             return;
         }
 

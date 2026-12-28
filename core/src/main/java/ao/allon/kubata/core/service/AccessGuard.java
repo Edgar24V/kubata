@@ -69,10 +69,35 @@ public class AccessGuard {
             String recurso = PermissionCatalog.canonicalSecurityModule(modulo) + "/" + opcao;
             acessoService.registrarAuditoria(user, "CONFIG_CHANGE", recurso, IP_LOCAL,
                     "Operação recusada pelo perfil de segurança", false);
-            throw new ForbiddenActionException(
-                    "Não tem permissão para " + (opcao == null || opcao.isBlank() ? modulo : opcao)
-                            + " em " + modulo + ".");
+            String acao = (opcao == null || opcao.isBlank()) ? "aceder" : opcao;
+            boolean moduloAtivo = isModuloHabilitadoParaDiagnostico(modulo);
+            String detalhe;
+            if (!moduloAtivo) {
+                detalhe = "O módulo \"" + modulo + "\" não está licenciado ou está desactivado na edição activa.\n\n"
+                        + "Como resolver:\n"
+                        + "1. Abra o Kubata Administrator.\n"
+                        + "2. Aceda a Segurança → Licenças (ou Início → Aplicação → Licenciamento).\n"
+                        + "3. Active uma licença válida (.lic / KB2) que inclua o módulo \"" + modulo + "\" e clique em «Sincronizar módulos».";
+            } else {
+                detalhe = "A sua conta (" + (user.getEmail() != null ? user.getEmail() : user.getNome())
+                        + ") não tem permissão para «" + acao + "» em \"" + modulo + "\".\n\n"
+                        + "Como resolver:\n"
+                        + "1. Abra o Kubata Administrator.\n"
+                        + "2. Aceda a Segurança → Perfis (ou Utilizadores).\n"
+                        + "3. Conceda a permissão «" + acao + "» para o módulo \"" + modulo + "\" ao seu perfil e reinicie a sessão.";
+            }
+            throw new ForbiddenActionException(detalhe);
         }
+    }
+
+    private boolean isModuloHabilitadoParaDiagnostico(String modulo) {
+        String modKey = modulo == null ? "" : modulo.trim().toUpperCase(java.util.Locale.ROOT);
+        if (("CAIXA".equals(modKey) || "PDV".equals(modKey) || modKey.startsWith("PDV_"))
+                && moduleAccessService.isPermissionModuleEnabled("POS")) {
+            return true;
+        }
+        return PermissionCatalog.resolve(modulo, "VER").stream()
+                .allMatch(check -> moduleAccessService.isPermissionModuleEnabled(check.modulo()));
     }
 
     public boolean pode(User user, String modulo, String opcao) {

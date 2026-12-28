@@ -892,10 +892,13 @@ public class PdvFrenteCaixaView {
             return;
         }
         BigDecimal total = totalLiquidoAtual();
-        PdvPaymentDialog payment = new PdvPaymentDialog(total,
-                (amount, onResult) -> cobrarTpa(amount, null, onResult));
-        int modalWidth = Math.min(1100, Math.max(700, (int) stage.getWidth() - 60));
-        int modalHeight = Math.min(700, Math.max(420, (int) stage.getHeight() - 60));
+        ao.allon.kubata.faturacao.pdv.view.PaymentDialog payment =
+                new ao.allon.kubata.faturacao.pdv.view.PaymentDialog(total,
+                        (amount, onStatus) -> cobrarTpa(amount, null, tx ->
+                                onStatus.accept("TPA aprovado" + (tx.autorizacao() != null
+                                        ? " · Autorização " + tx.autorizacao() + " · NSU " + tx.nsu() : ""))));
+        int modalWidth = Math.min(820, Math.max(580, (int) stage.getWidth() - 48));
+        int modalHeight = Math.min(520, Math.max(380, (int) stage.getHeight() - 48));
         modalManager.showModal(payment, new PdvModalManager.ModalConfig()
                 .title("Pagamento")
                 .subtitle("Escolha o método, confirme o valor e finalize a venda")
@@ -911,7 +914,11 @@ public class PdvFrenteCaixaView {
                     }
                     return true;
                 })
-                .onConfirm(() -> executarVenda(payment.parcelas())));
+                .onConfirm(() -> {
+                    List<ParcelaPagamento> parcelas = new java.util.ArrayList<>();
+                    payment.getPaymentsMap().forEach((m, v) -> parcelas.add(new ParcelaPagamento(m, v)));
+                    executarVenda(parcelas);
+                }));
     }
 
     private void executarVenda(List<ParcelaPagamento> parcelas) {
@@ -934,28 +941,23 @@ public class PdvFrenteCaixaView {
                         r.getFatura() != null ? r.getFatura().getTotal() : null,
                         r.getTroco());
             }
-            if (controller.isAskPrintAfterSaleEnabled()) {
-                Label pergunta = new Label("A venda foi gravada com sucesso. Pretende imprimir agora"
-                        + (controller.isPrintCustomerCopyEnabled()
-                        ? " o talão e a cópia do cliente?" : " o talão?"));
-                pergunta.setWrapText(true);
-                modalManager.showModal(pergunta, new PdvModalManager.ModalConfig()
-                        .title("Imprimir fatura?")
-                        .subtitle("Fatura-Recibo: " + numero + troco)
-                        .icon(Feather.PRINTER)
-                        .tone(PdvModalManager.ModalTone.INFO)
-                        .size(460, 220)
-                        .windowControls(false)
-                        .closeOnOverlayClick(false)
-                        .closeOnEscape(false)
-                        .withConfirmButtons("Imprimir", "Não imprimir")
-                        .onConfirm(() -> imprimirVenda(r, numero, troco))
-                        .onCancel(() -> vendaSemImpressao(numero, troco)));
-            } else if (controller.isAutoPrintEnabled()) {
-                imprimirVenda(r, numero, troco);
-            } else {
-                vendaSemImpressao(numero, troco);
-            }
+            // Sempre pergunta se pretende imprimir a fatura após finalizar a venda
+            Label pergunta = new Label("A venda foi gravada com sucesso. Pretende imprimir agora"
+                    + (controller.isPrintCustomerCopyEnabled()
+                    ? " o talão e a cópia do cliente (DUPLICADO)?" : " o talão?"));
+            pergunta.setWrapText(true);
+            modalManager.showModal(pergunta, new PdvModalManager.ModalConfig()
+                    .title("Imprimir fatura?")
+                    .subtitle("Fatura-Recibo: " + numero + troco)
+                    .icon(Feather.PRINTER)
+                    .tone(PdvModalManager.ModalTone.INFO)
+                    .size(460, 220)
+                    .windowControls(false)
+                    .closeOnOverlayClick(false)
+                    .closeOnEscape(false)
+                    .withConfirmButtons("Imprimir", "Não imprimir")
+                    .onConfirm(() -> imprimirVenda(r, numero, troco))
+                    .onCancel(() -> vendaSemImpressao(numero, troco)));
         });
         task.setOnFailed(e -> {
             modalManager.hideModal();

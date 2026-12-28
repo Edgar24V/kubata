@@ -733,7 +733,7 @@ public class PdvController {
         modalService.create()
             .title("Pagamento")
             .content(dialog)
-            .size(1100, 720)
+            .size(780, 490)
             .buildAndShow();
     }
     
@@ -855,62 +855,72 @@ public class PdvController {
                 }
             }
             
-            fatura = faturaService.salvarEEmitir(fatura);
-            
-            // AGT Compliance: Marcar documento de origem como processado
-            if (documentoOrigemId != null) {
-                try {
-                    faturaService.marcarDocumentoComoProcessado(documentoOrigemId, fatura.getNumero());
-                    auditLogService.log("DOC_PROCESSADO", "Documento " + documentoOrigemId + " marcado como processado após venda " + fatura.getNumero());
-                } catch (Exception e) {
-                    // Não falhar a venda se não conseguir marcar o documento original
-                    System.err.println("Aviso: Não foi possível marcar documento original como processado: " + e.getMessage());
-                }
-                documentoOrigemId = null; // Limpar após processamento
-            }
-            
-            // APÓS EMISSÃO: Consumo de stock e atualização de lotes
-            // NOTA: Não podemos salvar a fatura novamente após emissão (regra AGT - documento assinado)
-            // Por isso, atualizamos os lotes apenas na base de dados dos itens, sem re-salvar a fatura
-            for (ItemFatura item : fatura.getItens()) {
-                Produto prod = item.getProduto();
-                if (prod != null && !prod.isServico()) {
-                    try {
-                        // O PDV profissional já separou os itens por lote no carrinho.
-                        // Usamos o lote específico que está no item para abater o stock.
-                        String loteItem = item.getLote();
-                        
-                        if (loteItem != null && !loteItem.isBlank() && !loteItem.equals("MISTO")) {
-                            // Tenta abater do lote específico
-                            try {
-                                estoqueService.removerStock(prod, estoqueService.getArmazemPrincipal(), item.getQuantidade(), loteItem, "Venda " + fatura.getNumero());
-                                auditLogService.log("STOCK_OUT", "Consumo lote específico " + loteItem + " para " + prod.getNome());
-                            } catch (Exception e) {
-                                // Se falhar (ex: lote esgotou entretanto), fallback para FIFO geral
-                                auditLogService.log("STOCK_FALLBACK", "Lote " + loteItem + " indisponível. Fallback FIFO para " + prod.getNome());
-                                estoqueService.consumirPorFIFOWithBreakdown(prod, item.getQuantidade(), "Venda " + fatura.getNumero());
-                            }
-                        } else {
-                            // Se não tem lote definido ou é MISTO, usa FIFO geral
-                            estoqueService.consumirPorFIFOWithBreakdown(prod, item.getQuantidade(), "Venda " + fatura.getNumero());
-                        }
-                    } catch (Exception ex) {
-                        auditLogService.log("STOCK_ERROR", "Erro crítico ao abater stock: " + ex.getMessage());
-                    }
-                }
-            }
-            
-            this.lastFaturaEmitida = fatura;
-            
-            for (java.util.Map.Entry<MetodoPagamento, BigDecimal> entry : pagamentosMap.entrySet()) {
-                caixaService.registrarVenda(entry.getValue(), entry.getKey());
-            }
-            
-            carrinho.clear();
-            if (onMetricsChanged != null) onMetricsChanged.run();
+            final Fatura faturaParaEmitir = fatura;
+            final Long docOrigemIdFinal = documentoOrigemId;
+            final java.util.Map<MetodoPagamento, BigDecimal> pagamentosCopy = new java.util.LinkedHashMap<>(pagamentosMap);
 
-            if (autoPrint) {
-                final Fatura faturaEmitida = fatura;
+            javafx.concurrent.Task<Fatura> task = new javafx.concurrent.Task<>() {
+                @Override
+                protected Fatura call() {
+                    Fatura emitida = faturaService.salvarEEmitir(faturaParaEmitir);
+
+                    // AGT Compliance: Marcar documento de origem como processado
+                    if (docOrigemIdFinal != null) {
+                        try {
+                            faturaService.marcarDocumentoComoProcessado(docOrigemIdFinal, emitida.getNumero());
+                            auditLogService.log("DOC_PROCESSADO", "Documento " + docOrigemIdFinal + " marcado como processado após venda " + emitida.getNumero());
+                        } catch (Exception e) {
+                            System.err.println("Aviso: Não foi possível marcar documento original como processado: " + e.getMessage());
+                        }
+                    }
+
+                    // APÓS EMISSÃO: Consumo de stock e atualização de lotes
+                    for (ItemFatura item : emitida.getItens()) {
+                        Produto prod = item.getProduto();
+                        if (prod != null && !prod.isServico()) {
+                            try {
+                                String loteItem = item.getLote();
+                                if (loteItem != null && !loteItem.isBlank() && !loteItem.equals("MISTO")) {
+                                    try {
+                                        estoqueService.removerStock(prod, estoqueService.getArmazemPrincipal(), item.getQuantidade(), loteItem, "Venda " + emitida.getNumero());
+                                        auditLogService.log("STOCK_OUT", "Consumo lote específico " + loteItem + " para " + prod.getNome());
+                                    } catch (Exception e) {
+                                        auditLogService.log("STOCK_FALLBACK", "Lote " + loteItem + " indisponível. Fallback FIFO para " + prod.getNome());
+                                        estoqueService.consumirPorFIFOWithBreakdown(prod, item.getQuantidade(), "Venda " + emitida.getNumero());
+                                    }
+                                } else {
+                                    estoqueService.consumirPorFIFOWithBreakdown(prod, item.getQuantidade(), "Venda " + emitida.getNumero());
+                                }
+                            } catch (Exception ex) {
+                                auditLogService.log("STOCK_ERROR", "Erro crítico ao abater stock: " + ex.getMessage());
+                            }
+                        }
+                    }
+
+                    for (java.util.Map.Entry<MetodoPagamento, BigDecimal> entry : pagamentosCopy.entrySet()) {
+                        caixaService.registrarVenda(entry.getValue(), entry.getKey());
+                    }
+
+                    return emitida;
+                }
+            };
+
+            modalService.create()
+                    .title("A finalizar venda...")
+                    .content(new javafx.scene.layout.VBox(10,
+                            new javafx.scene.control.ProgressIndicator(),
+                            new Label("A emitir Fatura-Recibo, abater stock e registar no caixa...")))
+                    .autoSize()
+                    .buildAndShow();
+
+            task.setOnSucceeded(ev -> {
+                modalService.hideModal();
+                Fatura faturaEmitida = task.getValue();
+                this.lastFaturaEmitida = faturaEmitida;
+                documentoOrigemId = null;
+                carrinho.clear();
+                if (onMetricsChanged != null) onMetricsChanged.run();
+
                 javafx.scene.control.CheckBox chkDuplicado = new javafx.scene.control.CheckBox(
                         "Imprimir também 2ª via (DUPLICADO) para o cliente — norma AGT");
                 chkDuplicado.setSelected(printDuplicateForClient);
@@ -929,17 +939,49 @@ public class PdvController {
                         .withConfirmButton("Imprimir", () -> {
                             boolean duplicado = chkDuplicado.isSelected();
                             setPrintDuplicateForClientEnabled(duplicado);
-                            imprimirCupom(faturaEmitida);
-                            if (duplicado) {
-                                imprimirCupomDuplicado(faturaEmitida);
+                            boolean prevAuto = this.autoPrint;
+                            this.autoPrint = true;
+                            try {
+                                imprimirCupom(faturaEmitida);
+                                if (duplicado) {
+                                    imprimirCupomDuplicado(faturaEmitida);
+                                }
+                            } finally {
+                                this.autoPrint = prevAuto;
                             }
                             return true;
                         })
                         .withCancelButton("Não imprimir")
                         .buildAndShow();
-            } else {
-                AlertUtils.showInfoAlert("Sucesso", "Venda realizada com sucesso!\nFatura: " + fatura.getNumero());
-            }
+            });
+
+            task.setOnFailed(ev -> {
+                modalService.hideModal();
+                Throwable e = task.getException();
+                auditLogService.log("VENDA_ERRO", e != null ? e.getMessage() : "Erro desconhecido");
+                if (offlineMode) {
+                    try {
+                        queueOfflineVenda(pagamentosCopy);
+                        carrinho.clear();
+                        if (onMetricsChanged != null) onMetricsChanged.run();
+                        AlertUtils.showInfoAlert("Modo Offline", "Venda armazenada para sincronização posterior.");
+                    } catch (Exception ex) {
+                        AlertUtils.showExceptionAlert("Erro ao Finalizar Venda", "Falha ao armazenar venda offline.", ex);
+                    }
+                } else {
+                    if (e instanceof Exception ex && isDocumentoAssinadoNaoAlteravel(ex)) {
+                        showDocumentoAssinadoNaoAlteravelModal();
+                    } else {
+                        AlertUtils.showExceptionAlert("Erro ao Finalizar Venda",
+                                "Ocorreu um erro inesperado ao finalizar a venda.", e);
+                    }
+                }
+            });
+
+            Thread worker = new Thread(task, "pdv-checkout-worker");
+            worker.setDaemon(true);
+            worker.start();
+            return;
             
         } catch (Exception e) {
             auditLogService.log("VENDA_ERRO", e.getMessage());
