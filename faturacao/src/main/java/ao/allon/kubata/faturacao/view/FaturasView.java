@@ -6,6 +6,7 @@ import ao.allon.kubata.faturacao.domain.Fatura;
 import ao.allon.kubata.faturacao.domain.Cliente;
 import ao.allon.kubata.faturacao.domain.enums.StatusFatura;
 import ao.allon.kubata.faturacao.domain.enums.EstadoDocumento;
+import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
 import ao.allon.kubata.faturacao.service.FaturaService;
 import ao.allon.kubata.faturacao.service.ClienteService;
 import ao.allon.kubata.faturacao.service.SessionManager;
@@ -75,9 +76,15 @@ public class FaturasView extends BorderPane {
     private final AGTElectronicInvoiceService agtElectronicInvoiceService;
 
     private java.util.function.Consumer<Long> onOpenDocumento;
+    private Runnable onReciboSalvo;
 
     public void setOnOpenDocumento(java.util.function.Consumer<Long> onOpenDocumento) {
         this.onOpenDocumento = onOpenDocumento;
+    }
+
+    /** Actualiza a listagem de Recibos quando um recebimento é registado nesta vista. */
+    public void setOnReciboSalvo(Runnable onReciboSalvo) {
+        this.onReciboSalvo = onReciboSalvo;
     }
 
     private final DateTimeFormatter dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", new Locale("pt", "AO"));
@@ -916,51 +923,140 @@ public class FaturasView extends BorderPane {
     private void registrarRecibo() {
         Fatura f = getSelectedFatura();
         if (f == null) {
-            AlertUtils.showWarningAlert("Aviso", "Selecione uma fatura.");
+            AlertUtils.showWarningAlert("Aviso", "Seleccione uma factura.");
             return;
         }
-        if (f.getStatus() == StatusFatura.CANCELADA) {
-            AlertUtils.showWarningAlert("Aviso", "Não é possível receber valores de uma fatura cancelada.");
+        if (f.getTipoDocumento() == null || !f.getTipoDocumento().permiteRecibo()
+                || f.getStatus() == StatusFatura.CANCELADA
+                || f.getStatus() == StatusFatura.NULA) {
+            AlertUtils.showWarningAlert(
+                    "Documento não elegível",
+                    "O documento seleccionado não admite a emissão de um Recibo (RC)."
+            );
             return;
         }
 
+        BigDecimal total = f.getTotal() != null ? f.getTotal() : BigDecimal.ZERO;
         BigDecimal recebido = reciboService.totalRecebidoFatura(f.getId());
-        BigDecimal emAberto = f.getTotal().subtract(recebido);
+        BigDecimal emAberto = total.subtract(recebido);
         if (emAberto.compareTo(BigDecimal.ZERO) <= 0) {
-            AlertUtils.showInfoAlert("Informação", "Esta fatura já se encontra liquidada.");
+            AlertUtils.showInfoAlert("Factura liquidada", "Esta factura já não tem saldo em aberto.");
             return;
         }
 
-        TextField valorField = new TextField(emAberto.toPlainString());
-        Label lblAberto = new Label("Saldo em aberto: " + emAberto.toPlainString());
-        VBox content = new VBox(8, lblAberto, new Label("Valor recebido"), valorField);
-        content.setPadding(new Insets(10));
+        TextField valorField = new TextField(emAberto.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+        valorField.setPromptText("Valor recebido");
+        ComboBox<MetodoPagamento> cbMetodo = new ComboBox<>(
+                FXCollections.observableArrayList(MetodoPagamento.values())
+        );
+        cbMetodo.setValue(MetodoPagamento.DINHEIRO);
+        cbMetodo.setMaxWidth(Double.MAX_VALUE);
+        cbMetodo.setConverter(new javafx.util.StringConverter<>() {
+            @Override
+            public String toString(MetodoPagamento value) {
+                return value == null ? "" : value.name().replace('_', ' ');
+            }
+            @Override
+            public MetodoPagamento fromString(String value) {
+                return null;
+            }
+        });
+        DatePicker dpData = new DatePicker(LocalDate.now());
+        dpData.setMaxWidth(Double.MAX_VALUE);
+        TextField txtReferencia = new TextField();
+        txtReferencia.setPromptText("Referência bancária / POS (opcional)");
+        TextArea txtObservacoes = new TextArea();
+        txtObservacoes.setPromptText("Observações (opcional)");
+        txtObservacoes.setPrefRowCount(2);
+        txtObservacoes.setWrapText(true);
+
+        Label lblDocumento = new Label(
+                f.getNumero() + " • " + (f.getCliente() != null ? f.getCliente().getNome() : "Cliente não identificado")
+        );
+        lblDocumento.getStyleClass().add(Styles.TITLE_3);
+        Label lblSaldo = new Label("Saldo em aberto: " + String.format("Kz %,.2f", emAberto));
+        lblSaldo.getStyleClass().add(Styles.TEXT_MUTED);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(12);
+        grid.setVgap(10);
+        ColumnConstraints labels = new ColumnConstraints();
+        labels.setMinWidth(130);
+        ColumnConstraints fields = new ColumnConstraints();
+        fields.setHgrow(Priority.ALWAYS);
+        grid.getColumnConstraints().setAll(labels, fields);
+        grid.add(new Label("Valor recebido"), 0, 0);
+        grid.add(valorField, 1, 0);
+        grid.add(new Label("Data do recebimento"), 0, 1);
+        grid.add(dpData, 1, 1);
+        grid.add(new Label("Meio de pagamento"), 0, 2);
+        grid.add(cbMetodo, 1, 2);
+        grid.add(new Label("Referência"), 0, 3);
+        grid.add(txtReferencia, 1, 3);
+        grid.add(new Label("Observações"), 0, 4);
+        grid.add(txtObservacoes, 1, 4);
+
+        VBox content = new VBox(12, lblDocumento, lblSaldo, new Separator(), grid);
+        content.setPadding(new Insets(14));
+        content.setPrefWidth(560);
 
         modalService.create()
-            .title("Registrar Recebimento")
+            .title("Registar recebimento")
             .content(content)
-            .autoSize()
-            .withConfirmButton("Confirmar", () -> {
-                String loadingId = loadingService.showLoading("Registrando recebimento...", LoadingScreen.LoadingStyle.SPINNER);
-                
+            .dynamicSize()
+            .withConfirmButton("Gravar recibo", () -> {
+                BigDecimal valor;
+                try {
+                    valor = new BigDecimal(valorField.getText().trim().replace(" ", "").replace(",", "."));
+                } catch (Exception parseError) {
+                    AlertUtils.showWarningAlert("Valor inválido", "Introduza um valor numérico válido.");
+                    return false;
+                }
+                if (valor.compareTo(BigDecimal.ZERO) <= 0 || valor.compareTo(emAberto) > 0) {
+                    AlertUtils.showWarningAlert(
+                            "Valor inválido",
+                            "O valor deve ser positivo e não pode ultrapassar o saldo em aberto de " + emAberto + "."
+                    );
+                    return false;
+                }
+                if (dpData.getValue() == null) {
+                    AlertUtils.showWarningAlert("Data obrigatória", "Seleccione a data do recebimento.");
+                    return false;
+                }
+
+                String loadingId = loadingService.showLoading(
+                        "A gravar recibo...",
+                        LoadingScreen.LoadingStyle.SPINNER
+                );
                 new Thread(() -> {
                     try {
-                        BigDecimal valor = new BigDecimal(valorField.getText().replace(",", ".").trim());
-                        if (valor.compareTo(BigDecimal.ZERO) <= 0 || valor.compareTo(emAberto) > 0) {
-                            throw new IllegalArgumentException("Valor inválido. Saldo em aberto: " + emAberto.toPlainString());
-                        }
-                        reciboService.registrar(f.getId(), valor, "Recebimento", null);
-                        faturaService.registrarRecebimento(f.getId(), valor, "Recebimento");
+                        ao.allon.kubata.faturacao.domain.Recibo salvo = reciboService.registrar(
+                                f.getId(),
+                                valor,
+                                cbMetodo.getValue(),
+                                dpData.getValue(),
+                                txtReferencia.getText(),
+                                txtObservacoes.getText()
+                        );
                         Platform.runLater(() -> {
-                            loadData();
-                            refreshKPIs();
+                            refresh();
+                            if (onReciboSalvo != null) onReciboSalvo.run();
+                            AlertUtils.showInfoAlert(
+                                    "Recibo gravado",
+                                    "O recibo " + salvo.getNumero()
+                                            + " foi gravado e o saldo da factura foi actualizado."
+                            );
                         });
                     } catch (Exception ex) {
-                        Platform.runLater(() -> AlertUtils.showExceptionAlert("Erro", "Não foi possível registrar.", ex));
+                        Platform.runLater(() -> AlertUtils.showExceptionAlert(
+                                "Falha ao gravar recibo",
+                                "O recebimento não foi confirmado. Nenhuma mensagem de sucesso foi apresentada.",
+                                ex
+                        ));
                     } finally {
                         Platform.runLater(() -> loadingService.hideLoading(loadingId));
                     }
-                }).start();
+                }, "faturas-registar-recibo").start();
                 return true;
             })
             .withCancelButton("Cancelar")
