@@ -382,110 +382,279 @@ public class NotasDebitoView extends BorderPane {
     }
 
     private void showNovaNotaDebito() {
-        VBox root = new VBox(10);
-        root.setPadding(new Insets(10));
-        Label titulo = new Label("Nova Nota de Débito");
-        titulo.getStyleClass().add(Styles.TITLE_4);
-
         ComboBox<Fatura> cbFaturaRef = new ComboBox<>();
-        cbFaturaRef.setPromptText("Fatura de referência");
+        cbFaturaRef.setPromptText("Seleccione a factura original");
         cbFaturaRef.setMaxWidth(Double.MAX_VALUE);
+
         List<Fatura> base = faturaService.findAll().stream()
-                .filter(f -> f.getTipoDocumento() == TipoDocumento.FATURA || f.getTipoDocumento() == TipoDocumento.FATURA_RECIBO)
-                .filter(f -> f.getStatus() == StatusFatura.EMITIDA || f.getStatus() == StatusFatura.PAGA)
+                .filter(f -> f.getTipoDocumento() == TipoDocumento.FATURA
+                        || f.getTipoDocumento() == TipoDocumento.FATURA_RECIBO)
+                .filter(f -> f.getStatus() == StatusFatura.EMITIDA
+                        || f.getStatus() == StatusFatura.PAGA)
                 .collect(Collectors.toList());
         cbFaturaRef.setItems(FXCollections.observableArrayList(base));
         cbFaturaRef.setCellFactory(list -> new ListCell<>() {
-            @Override protected void updateItem(Fatura f, boolean empty) {
+            @Override
+            protected void updateItem(Fatura f, boolean empty) {
                 super.updateItem(f, empty);
-                setText(empty || f == null ? "" : f.getNumero() + " • " + (f.getCliente() != null ? f.getCliente().getNome() : ""));
+                setText(empty || f == null ? "" : f.getNumero() + " • "
+                        + (f.getCliente() != null ? f.getCliente().getNome() : "Cliente não identificado")
+                        + " • " + currencyFormat.format(f.getTotal()));
             }
         });
         cbFaturaRef.setButtonCell(new ListCell<>() {
-            @Override protected void updateItem(Fatura f, boolean empty) {
+            @Override
+            protected void updateItem(Fatura f, boolean empty) {
                 super.updateItem(f, empty);
-                setText(empty || f == null ? "" : f.getNumero() + " • " + (f.getCliente() != null ? f.getCliente().getNome() : ""));
+                setText(empty || f == null ? "" : f.getNumero() + " • "
+                        + (f.getCliente() != null ? f.getCliente().getNome() : "Cliente não identificado"));
             }
         });
 
         TextArea txtMotivo = new TextArea();
-        txtMotivo.setPromptText("Motivo do débito");
-        txtMotivo.setPrefRowCount(3);
+        txtMotivo.setPromptText("Descreva o motivo do débito. Este campo é obrigatório.");
+        txtMotivo.setPrefRowCount(2);
+        txtMotivo.setWrapText(true);
 
-        TableView<ItemFatura> tvItens = new TableView<>();
+        GridPane documentGrid = new GridPane();
+        documentGrid.setHgap(12);
+        documentGrid.setVgap(10);
+        ColumnConstraints documentLabel = new ColumnConstraints();
+        documentLabel.setMinWidth(150);
+        ColumnConstraints documentInput = new ColumnConstraints();
+        documentInput.setHgrow(Priority.ALWAYS);
+        documentGrid.getColumnConstraints().setAll(documentLabel, documentInput);
+        documentGrid.add(new Label("Factura de referência"), 0, 0);
+        documentGrid.add(cbFaturaRef, 1, 0);
+        documentGrid.add(new Label("Motivo do débito"), 0, 1);
+        documentGrid.add(txtMotivo, 1, 1);
+
+        VBox documentCard = new VBox(10, new Label("Documento de origem"), documentGrid);
+        documentCard.setPadding(new Insets(16));
+        documentCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+
         ObservableList<ItemFatura> itens = FXCollections.observableArrayList();
-        tvItens.setItems(itens);
+        TableView<ItemFatura> tvItens = new TableView<>(itens);
         tvItens.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
+        tvItens.setPlaceholder(new Label("Ainda não adicionou linhas à Nota de Débito."));
+        tvItens.setPrefHeight(230);
 
         TableColumn<ItemFatura, String> cDesc = new TableColumn<>("Descrição");
         cDesc.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("descricao"));
-        TableColumn<ItemFatura, Integer> cQtd = new TableColumn<>("Qtd");
-        cQtd.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("quantidade"));
-        TableColumn<ItemFatura, BigDecimal> cPU = new TableColumn<>("Preço Unit.");
-        cPU.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("precoUnitario"));
-        TableColumn<ItemFatura, BigDecimal> cIva = new TableColumn<>("IVA (%)");
-        cIva.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("taxaIva"));
-        TableColumn<ItemFatura, BigDecimal> cTot = new TableColumn<>("Total");
-        cTot.setCellValueFactory(new javafx.scene.control.cell.PropertyValueFactory<>("total"));
+        TableColumn<ItemFatura, String> cQtd = new TableColumn<>("Qtd.");
+        cQtd.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(String.valueOf(cell.getValue().getQuantidade())));
+        TableColumn<ItemFatura, String> cPU = new TableColumn<>("Preço unitário");
+        cPU.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(currencyFormat.format(cell.getValue().getPrecoUnitario())));
+        TableColumn<ItemFatura, String> cIva = new TableColumn<>("IVA");
+        cIva.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(
+                        cell.getValue().getTaxaIva() != null ? cell.getValue().getTaxaIva().stripTrailingZeros().toPlainString() + "%" : "—"));
+        TableColumn<ItemFatura, String> cTot = new TableColumn<>("Total");
+        cTot.setCellValueFactory(cell ->
+                new javafx.beans.property.SimpleStringProperty(currencyFormat.format(cell.getValue().getTotal())));
         tvItens.getColumns().setAll(cDesc, cQtd, cPU, cIva, cTot);
 
-        Button btnAdd = new Button("Adicionar Item", IconUtils.icon(Feather.PLUS, IconUtils.SIZE_SMALL));
-        btnAdd.setOnAction(e -> {
-            ItemFatura it = new ItemFatura();
-            it.setDescricao("Descrição do débito");
-            it.setQuantidade(1);
-            it.setPrecoUnitario(new BigDecimal("0.00"));
-            it.setTaxaIva(new BigDecimal("14.00"));
-            itens.add(it);
-        });
-        Button btnRem = new Button("Remover Selecionado", IconUtils.icon(Feather.MINUS, IconUtils.SIZE_SMALL));
-        btnRem.setOnAction(e -> {
-            ItemFatura sel = tvItens.getSelectionModel().getSelectedItem();
-            if (sel != null) itens.remove(sel);
-        });
-        HBox actions = new HBox(10, btnAdd, btnRem);
-        actions.setAlignment(Pos.CENTER_LEFT);
+        TextField txtDescricao = new TextField();
+        txtDescricao.setPromptText("Descrição do artigo / serviço");
+        txtDescricao.setPrefWidth(230);
+        TextField txtQuantidade = new TextField("1");
+        txtQuantidade.setPromptText("Qtd.");
+        txtQuantidade.setPrefWidth(70);
+        TextField txtPreco = new TextField();
+        txtPreco.setPromptText("Preço unitário");
+        txtPreco.setPrefWidth(125);
+        TextField txtIva = new TextField("14");
+        txtIva.setPromptText("IVA %");
+        txtIva.setPrefWidth(75);
+        TextField txtCodigoIsencao = new TextField();
+        txtCodigoIsencao.setPromptText("Código Mxx");
+        txtCodigoIsencao.setPrefWidth(95);
+        TextField txtMotivoIsencao = new TextField();
+        txtMotivoIsencao.setPromptText("Motivo da isenção");
+        txtMotivoIsencao.setPrefWidth(170);
+        txtCodigoIsencao.setDisable(true);
+        txtMotivoIsencao.setDisable(true);
 
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(10);
-        grid.addRow(0, new Label("Fatura de referência"), cbFaturaRef);
-        grid.addRow(1, new Label("Motivo"), txtMotivo);
+        txtIva.textProperty().addListener((obs, anterior, actual) -> {
+            boolean isento = false;
+            try {
+                isento = new BigDecimal(actual == null ? "" : actual.trim().replace(",", "."))
+                        .compareTo(BigDecimal.ZERO) == 0;
+            } catch (NumberFormatException ignored) {
+                // A validação detalhada ocorre ao adicionar a linha.
+            }
+            txtCodigoIsencao.setDisable(!isento);
+            txtMotivoIsencao.setDisable(!isento);
+            if (!isento) {
+                txtCodigoIsencao.clear();
+                txtMotivoIsencao.clear();
+            }
+        });
 
-        VBox content = new VBox(10, titulo, grid, tvItens, actions);
-        content.setPadding(new Insets(8));
+        Label lblTotal = new Label(currencyFormat.format(BigDecimal.ZERO));
+        lblTotal.getStyleClass().addAll(Styles.TITLE_3, Styles.SUCCESS);
+        Runnable recalcularTotal = () -> {
+            BigDecimal soma = itens.stream()
+                    .map(ItemFatura::getTotal)
+                    .filter(java.util.Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            lblTotal.setText(currencyFormat.format(soma));
+        };
+
+        Button btnAdicionar = new Button("Adicionar linha", IconUtils.icon(Feather.PLUS, IconUtils.SIZE_SMALL));
+        btnAdicionar.getStyleClass().addAll(Styles.SUCCESS);
+        btnAdicionar.setOnAction(e -> {
+            try {
+                String descricao = txtDescricao.getText() != null ? txtDescricao.getText().trim() : "";
+                if (descricao.isBlank()) {
+                    AlertUtils.showWarningAlert("Descrição obrigatória", "Introduza a descrição do artigo ou serviço.");
+                    txtDescricao.requestFocus();
+                    return;
+                }
+                int quantidade = Integer.parseInt(txtQuantidade.getText().trim());
+                BigDecimal preco = new BigDecimal(txtPreco.getText().trim().replace(" ", "").replace(",", "."));
+                BigDecimal iva = new BigDecimal(txtIva.getText().trim().replace(",", "."));
+                if (quantidade <= 0 || preco.compareTo(BigDecimal.ZERO) < 0
+                        || iva.compareTo(BigDecimal.ZERO) < 0 || iva.compareTo(new BigDecimal("100")) > 0) {
+                    throw new IllegalArgumentException("Quantidade, preço ou taxa de IVA fora dos limites permitidos.");
+                }
+
+                ItemFatura item = new ItemFatura();
+                item.setDescricao(descricao);
+                item.setQuantidade(quantidade);
+                item.setPrecoUnitario(preco);
+                item.setTaxaIva(iva);
+                if (iva.compareTo(BigDecimal.ZERO) == 0) {
+                    String codigo = txtCodigoIsencao.getText() != null ? txtCodigoIsencao.getText().trim() : "";
+                    if (!codigo.matches("M\\d{2}")) {
+                        AlertUtils.showWarningAlert("Código de isenção obrigatório", "Para IVA a 0%, indique um código Mxx válido.");
+                        txtCodigoIsencao.requestFocus();
+                        return;
+                    }
+                    item.setCodigoIsencao(codigo);
+                    item.setMotivoIsencao(txtMotivoIsencao.getText() != null ? txtMotivoIsencao.getText().trim() : null);
+                }
+                item.calculateTotals();
+                itens.add(item);
+                tvItens.refresh();
+                recalcularTotal();
+
+                txtDescricao.clear();
+                txtQuantidade.setText("1");
+                txtPreco.clear();
+                txtIva.setText("14");
+                txtCodigoIsencao.clear();
+                txtMotivoIsencao.clear();
+                txtDescricao.requestFocus();
+            } catch (NumberFormatException ex) {
+                AlertUtils.showWarningAlert("Valores inválidos", "Verifique quantidade, preço e taxa de IVA.");
+            } catch (IllegalArgumentException ex) {
+                AlertUtils.showWarningAlert("Valores inválidos", ex.getMessage());
+            }
+        });
+
+        Button btnRemover = new Button("Remover seleccionada", IconUtils.icon(Feather.TRASH_2, IconUtils.SIZE_SMALL));
+        btnRemover.getStyleClass().addAll(Styles.BUTTON_OUTLINED, Styles.DANGER);
+        btnRemover.setOnAction(e -> {
+            ItemFatura seleccionada = tvItens.getSelectionModel().getSelectedItem();
+            if (seleccionada != null) {
+                itens.remove(seleccionada);
+                recalcularTotal();
+            }
+        });
+
+        FlowPane linhaEntrada = new FlowPane();
+        linhaEntrada.setHgap(8);
+        linhaEntrada.setVgap(8);
+        linhaEntrada.setAlignment(Pos.CENTER_LEFT);
+        linhaEntrada.getChildren().addAll(
+                txtDescricao, txtQuantidade, txtPreco, txtIva,
+                txtCodigoIsencao, txtMotivoIsencao, btnAdicionar
+        );
+
+        HBox tabelaToolbar = new HBox(10, btnRemover, new Region());
+        tabelaToolbar.setAlignment(Pos.CENTER_LEFT);
+        HBox.setHgrow(tabelaToolbar.getChildren().get(1), Priority.ALWAYS);
+
+        HBox resumo = new HBox(10, new Label("Total da Nota de Débito:"), lblTotal);
+        resumo.setAlignment(Pos.CENTER_RIGHT);
+        resumo.setPadding(new Insets(10, 4, 2, 4));
+
+        VBox itemsCard = new VBox(12,
+                new Label("Artigos e serviços adicionais"),
+                linhaEntrada,
+                tvItens,
+                tabelaToolbar,
+                new Separator(),
+                resumo
+        );
+        itemsCard.setPadding(new Insets(16));
+        itemsCard.setStyle("-fx-background-color: -color-bg-default; -fx-border-color: -color-border-default; -fx-border-radius: 10; -fx-background-radius: 10;");
+
+        VBox header = new VBox(4);
+        Label title = new Label("Emitir Nota de Débito");
+        title.getStyleClass().add(Styles.TITLE_2);
+        Label subtitle = new Label("Registe os encargos adicionais e associe-os à factura original.");
+        subtitle.getStyleClass().add(Styles.TEXT_MUTED);
+        subtitle.setWrapText(true);
+        header.getChildren().addAll(title, subtitle);
+
+        VBox content = new VBox(14, header, documentCard, itemsCard);
+        content.setPadding(new Insets(14));
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
 
         modalService.create()
                 .title("Nova Nota de Débito")
                 .content(scroll)
                 .dynamicSize()
-                .withConfirmButton("Emitir", () -> {
+                .withConfirmButton("Emitir Nota de Débito", () -> {
                     try {
                         Fatura ref = cbFaturaRef.getValue();
-                        if (ref == null) return false;
-                        if (itens.isEmpty()) return false;
-                        String motivo = txtMotivo.getText();
-                        if (motivo == null || motivo.isBlank()) return false;
-                        List<ItemFatura> copy = new ArrayList<>();
-                        for (ItemFatura src : itens) {
-                            if (src.getDescricao() == null || src.getDescricao().isBlank()) return false;
-                            if (src.getQuantidade() == null || src.getQuantidade() <= 0) return false;
-                            if (src.getPrecoUnitario() == null || src.getPrecoUnitario().compareTo(BigDecimal.ZERO) < 0) return false;
-                            ItemFatura it = new ItemFatura();
-                            it.setDescricao(src.getDescricao());
-                            it.setQuantidade(src.getQuantidade());
-                            it.setPrecoUnitario(src.getPrecoUnitario());
-                            it.setTaxaIva(src.getTaxaIva() != null ? src.getTaxaIva() : new BigDecimal("14.00"));
-                            copy.add(it);
+                        if (ref == null) {
+                            AlertUtils.showWarningAlert("Factura de referência obrigatória", "Seleccione a factura original.");
+                            return false;
                         }
+                        if (itens.isEmpty()) {
+                            AlertUtils.showWarningAlert("Artigos obrigatórios", "Adicione pelo menos um artigo ou serviço à Nota de Débito.");
+                            return false;
+                        }
+                        String motivo = txtMotivo.getText() != null ? txtMotivo.getText().trim() : "";
+                        if (motivo.isBlank()) {
+                            AlertUtils.showWarningAlert("Motivo obrigatório", "Descreva o motivo do débito.");
+                            return false;
+                        }
+
+                        List<ItemFatura> copy = new ArrayList<>();
+                        for (ItemFatura origem : itens) {
+                            ItemFatura item = new ItemFatura();
+                            item.setDescricao(origem.getDescricao());
+                            item.setQuantidade(origem.getQuantidade());
+                            item.setPrecoUnitario(origem.getPrecoUnitario());
+                            item.setTaxaIva(origem.getTaxaIva());
+                            item.setCodigoIsencao(origem.getCodigoIsencao());
+                            item.setMotivoIsencao(origem.getMotivoIsencao());
+                            item.calculateTotals();
+                            copy.add(item);
+                        }
+
                         Fatura nd = faturaService.emitirNotaDebito(ref.getId(), motivo, copy);
-                        AlertUtils.showInfoAlert("Sucesso", "Nota de Débito emitida: " + nd.getNumero());
+                        AlertUtils.showInfoAlert(
+                                "Nota de Débito emitida",
+                                "A Nota de Débito " + nd.getNumero() + " foi gravada com sucesso."
+                        );
                         refreshAsync();
                         return true;
                     } catch (Exception ex) {
-                        AlertUtils.showExceptionAlert("Erro", "Falha ao emitir Nota de Débito.", ex);
+                        AlertUtils.showExceptionAlert(
+                                "Falha ao emitir Nota de Débito",
+                                "O documento não foi confirmado. Verifique a factura de referência, os artigos e os dados fiscais.",
+                                ex
+                        );
                         return false;
                     }
                 })
