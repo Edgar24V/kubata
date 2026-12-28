@@ -136,7 +136,9 @@ public class NovaGuiaRemessaView extends BorderPane {
         form.addRow(5, new Label("Matrícula"), txtMatricula);
         form.addRow(6, new Label("Motorista"), txtMotorista);
 
-        HBox addBox = new HBox(8);
+        FlowPane addBox = new FlowPane();
+        addBox.setHgap(8);
+        addBox.setVgap(8);
         addBox.setAlignment(Pos.CENTER_LEFT);
         cbProduto.setItems(FXCollections.observableArrayList(produtoService.findAll()));
         cbProduto.setConverter(new StringConverter<>() {
