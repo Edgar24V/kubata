@@ -430,6 +430,9 @@ public class MainController {
                 new ao.allon.kubata.faturacao.view.NovaFaturaView(faturaService, clienteService, produtoService, modalService);
         view.setRegraDescontoService(applicationContext.getBean(ao.allon.kubata.faturacao.service.RegraDescontoService.class));
         view.setCondicaoPagamentoService(applicationContext.getBean(ao.allon.kubata.faturacao.service.CondicaoPagamentoService.class));
+        // Garante que, se a aba "Faturas" já estiver aberta, a tabela é actualizada
+        // imediatamente após gravar/emitir, em vez de só na próxima vez que a aba for recriada.
+        view.setOnSalvo(() -> { if (faturasView != null) faturasView.refresh(); });
         //view.setPrefWidth(680);
         modalService.create()
                 .title("Nova Fatura")

@@ -476,6 +476,7 @@ public class PreFormasView extends VBox {
     private void handleNovo() {
         NovaFaturaView view = new NovaFaturaView(faturaService, clienteService, produtoService, modalService, TipoDocumento.PRO_FORMA);
         view.setPrefWidth(680);
+        view.setOnSalvo(this::refreshAsync);
         modalService.create()
                 .title("Nova Pró-Forma")
                 .content(view)
@@ -496,6 +497,7 @@ public class PreFormasView extends VBox {
         }
         NovaFaturaView view = new NovaFaturaView(faturaService, clienteService, produtoService, modalService, TipoDocumento.PRO_FORMA, f);
         view.setPrefWidth(680);
+        view.setOnSalvo(this::refreshAsync);
         modalService.create()
                 .title("Editar Pró-Forma")
                 .content(view)

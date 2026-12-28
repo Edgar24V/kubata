@@ -458,6 +458,7 @@ public class EncomendasView extends VBox {
     private void handleNova() {
         NovaEncomendaView view = new NovaEncomendaView(faturaService, clienteService, produtoService, modalService);
         view.setPrefWidth(700);
+        view.setOnSalvo(this::refreshAsync);
         modalService.create().title("Nova Encomenda").content(view).dynamicSize().withCancelButton().buildAndShow();
     }
 

@@ -824,7 +824,23 @@ public class FaturasView extends BorderPane {
     // === AÇÕES SIMPLIFICADAS ===
 
     private void criarNovaFatura() {
-        AlertUtils.showInfoAlert("Nova Fatura", "Navegar para tela de criação de fatura.");
+        ao.allon.kubata.faturacao.service.ProdutoService produtoService =
+                applicationContext.getBean(ao.allon.kubata.faturacao.service.ProdutoService.class);
+
+        NovaFaturaView view = new NovaFaturaView(faturaService, clienteService, produtoService, modalService);
+        view.setRegraDescontoService(applicationContext.getBean(ao.allon.kubata.faturacao.service.RegraDescontoService.class));
+        view.setCondicaoPagamentoService(applicationContext.getBean(ao.allon.kubata.faturacao.service.CondicaoPagamentoService.class));
+        view.setOnSalvo(() -> {
+            loadData();
+            refreshKPIs();
+        });
+
+        modalService.create()
+                .title("Nova Fatura")
+                .content(view)
+                .dynamicSize()
+                .withCancelButton()
+                .buildAndShow();
     }
 
     private Fatura getSelectedFatura() {
@@ -1276,8 +1292,20 @@ public class FaturasView extends BorderPane {
         return table;
     }
 
+    /**
+     * Recarrega a tabela a partir da base de dados.
+     *
+     * <p>Nota: NÃO usar {@code table.getItems().setAll(...)} aqui. Depois de
+     * {@code table.setData(...)}, {@code table.getItems()} devolve a
+     * {@link javafx.collections.transformation.SortedList} interna (sobre uma
+     * {@link javafx.collections.transformation.FilteredList}), que é uma lista
+     * de transformação só de leitura: qualquer tentativa de modificá-la
+     * directamente lança {@link UnsupportedOperationException}. Era essa a causa
+     * de, ao emitir/corrigir documentos, a tabela não exibir o registo novo (a
+     * excepção acabava silenciosamente capturada nos handlers chamadores).
+     */
     public void refresh() {
-        table.getItems().setAll(faturaService.findAll());
+        loadData();
     }
 
     public void applyFilter(String q) {

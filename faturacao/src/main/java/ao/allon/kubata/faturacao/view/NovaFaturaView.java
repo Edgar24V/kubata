@@ -43,6 +43,7 @@ public class NovaFaturaView extends BorderPane {
     private final ModalService modalService;
     private RegraDescontoService regraDescontoService;
     private CondicaoPagamentoService condicaoPagamentoService;
+    private Runnable onSalvo;
 
     public void setRegraDescontoService(RegraDescontoService regraDescontoService) {
         this.regraDescontoService = regraDescontoService;
@@ -50,6 +51,22 @@ public class NovaFaturaView extends BorderPane {
 
     public void setCondicaoPagamentoService(CondicaoPagamentoService condicaoPagamentoService) {
         this.condicaoPagamentoService = condicaoPagamentoService;
+    }
+
+    /**
+     * Regista um callback a invocar sempre que um documento for gravado com sucesso
+     * (rascunho ou emissão), para que o ecrã de listagem que abriu este formulário
+     * possa actualizar a tabela imediatamente, sem depender de um clique manual em
+     * "Atualizar".
+     */
+    public void setOnSalvo(Runnable onSalvo) {
+        this.onSalvo = onSalvo;
+    }
+
+    private void notificarSalvo() {
+        if (onSalvo != null) {
+            onSalvo.run();
+        }
     }
 
     private final ComboBox<Cliente> cbCliente = new ComboBox<>();
@@ -596,6 +613,7 @@ public class NovaFaturaView extends BorderPane {
                     .withCancelButton("Fechar")
                     .buildAndShow();
             limparFormulario();
+            notificarSalvo();
         } catch (Exception e) {
             modalService.create()
                     .title("Erro")
@@ -643,6 +661,7 @@ public class NovaFaturaView extends BorderPane {
                     .withCancelButton("Fechar")
                     .buildAndShow();
             limparFormulario();
+            notificarSalvo();
         } catch (Exception e) {
             modalService.create()
                     .title("Erro")

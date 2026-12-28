@@ -495,14 +495,12 @@ public class OrcamentosView extends VBox {
     private void handleNovo() {
         NovaFaturaView view = new NovaFaturaView(faturaService, clienteService, produtoService, modalService, TipoDocumento.ORCAMENTO);
         view.setPrefWidth(680);
+        view.setOnSalvo(this::refreshAsync);
         modalService.create()
                 .title("Novo Orçamento")
                 .content(view)
                 .dynamicSize()
                 .buildAndShow();
-        // Nota: O refresh precisa ser chamado após o fechamento do modal.
-        // Como o modal é assíncrono (JavaFX), idealmente teríamos um callback.
-        // Por simplicidade, o usuário pode clicar em Atualizar ou implementamos um evento global.
     }
 
     private void handleEditar() {
@@ -521,6 +519,7 @@ public class OrcamentosView extends VBox {
 
         NovaFaturaView view = new NovaFaturaView(faturaService, clienteService, produtoService, modalService, TipoDocumento.ORCAMENTO, faturaCompleta);
         view.setPrefWidth(680);
+        view.setOnSalvo(this::refreshAsync);
         modalService.create()
                 .title("Editar Orçamento")
                 .content(view)
