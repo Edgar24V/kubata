@@ -1143,7 +1143,13 @@ public class KubataLoginView {
                     && authError.getMessage() != null
                     && !authError.getMessage().isBlank()) {
                 log.warn("Falha de autenticação para {}: {}", email, authError.getMessage());
-                showMessage(authError.getMessage(), true);
+                String msg = authError.getMessage();
+                if (msg.contains("\n")) {
+                    showMessage(msg.split("\\R", 2)[0], true);
+                    showActionableWarningDialog("Acesso ao módulo bloqueado", msg);
+                } else {
+                    showMessage(msg, true);
+                }
                 shakeNode(loginButton);
                 refreshMaintenanceNotice();
                 return;
@@ -1542,6 +1548,30 @@ public class KubataLoginView {
         shake.setAutoReverse(true);
         shake.setOnFinished(event -> node.setTranslateX(0));
         shake.play();
+    }
+
+    private void showActionableWarningDialog(String title, String message) {
+        VBox body = new VBox(12);
+        body.setPadding(new Insets(4, 0, 4, 0));
+
+        String[] parts = message.split("\\R\\R", 2);
+        Label lead = new Label(parts[0].trim());
+        lead.setWrapText(true);
+        lead.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #B45309;");
+        body.getChildren().add(lead);
+
+        if (parts.length > 1 && !parts[1].isBlank()) {
+            VBox stepsBox = new VBox(6);
+            stepsBox.setPadding(new Insets(10, 12, 10, 12));
+            stepsBox.setStyle("-fx-background-color: #FFFBEB; -fx-border-color: #FCD34D; -fx-border-radius: 6; -fx-background-radius: 6;");
+            Label steps = new Label(parts[1].trim());
+            steps.setWrapText(true);
+            steps.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #374151;");
+            stepsBox.getChildren().add(steps);
+            body.getChildren().add(stepsBox);
+        }
+
+        showOverlay(title, body, true);
     }
 
     private void showOverlay(String title, Node content, boolean closable) {

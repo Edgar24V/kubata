@@ -92,6 +92,20 @@ public class ReciboService {
             }
             Fatura f = faturaRepository.findById(it.faturaId)
                     .orElseThrow(() -> new IllegalArgumentException("Fatura não encontrada: " + it.faturaId));
+            if (f.getTipoDocumento() != null && !f.getTipoDocumento().permiteRecibo()) {
+                throw new IllegalStateException(
+                        "Conforme as normas da AGT, não é permitido emitir Recibo (RC) sobre "
+                                + f.getTipoDocumento().getDescricao() + " (" + f.getTipoDocumento().getCodigo() + "). "
+                                + "Apenas Faturas (FT) e Notas de Débito (ND) em aberto admitem emissão de Recibo."
+                );
+            }
+            if (f.getStatus() == ao.allon.kubata.faturacao.domain.enums.StatusFatura.CANCELADA
+                    || f.getStatus() == ao.allon.kubata.faturacao.domain.enums.StatusFatura.NULA) {
+                throw new IllegalStateException(
+                        "Não é permitido emitir Recibo (RC) para um documento cancelado ou anulado ("
+                                + f.getNumero() + ")."
+                );
+            }
             faturas.add(f);
             total = total.add(it.valor);
         }

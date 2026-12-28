@@ -46,6 +46,12 @@ public class EstoqueView extends VBox {
     private ComboBox<Produto> cbProduto;
     private CustomTextField search;
 
+    // KPIs da Gestão de Estoque
+    private Label kpiLotesAtivos;
+    private Label kpiAExpirar;
+    private Label kpiCriticos;
+    private Label kpiValorStock;
+
     public EstoqueView(EstoqueService estoqueService,
                        ProdutoService produtoService,
                        SessionManager sessionManager,
@@ -55,13 +61,73 @@ public class EstoqueView extends VBox {
         this.sessionManager = sessionManager;
         this.modalService = modalService;
 
-        setSpacing(20);
+        setSpacing(14);
         setPadding(new Insets(20));
 
         setupHeader();
+        setupKpis();
         setupFilters();
         setupTable();
         loadData();
+        atualizarKpis();
+    }
+
+    private void setupKpis() {
+        kpiLotesAtivos = new Label("0");
+        kpiAExpirar = new Label("0");
+        kpiCriticos = new Label("0");
+        kpiValorStock = new Label("0,00 AOA");
+
+        HBox row = new HBox(12,
+                criarKpiCard("LOTES ACTIVOS", Feather.PACKAGE, kpiLotesAtivos, "#217346"),
+                criarKpiCard("A EXPIRAR (30D)", Feather.CLOCK, kpiAExpirar, "#B45309"),
+                criarKpiCard("ARTIGOS CRÍTICOS", Feather.ALERT_TRIANGLE, kpiCriticos, "#C62828"),
+                criarKpiCard("VALOR EM STOCK", Feather.DOLLAR_SIGN, kpiValorStock, "#1E40AF")
+        );
+        getChildren().add(row);
+    }
+
+    private VBox criarKpiCard(String titulo, Feather icon, Label valor, String corHex) {
+        VBox card = new VBox(4);
+        card.setPadding(new Insets(12, 16, 12, 16));
+        card.setMinWidth(160);
+        card.setStyle("-fx-background-color: white; -fx-border-color: #E2E8F0; -fx-border-radius: 8; -fx-background-radius: 8;");
+        HBox.setHgrow(card, Priority.ALWAYS);
+
+        HBox top = new HBox(6, IconUtils.icon(icon, 13), new Label(titulo));
+        top.setAlignment(Pos.CENTER_LEFT);
+        ((Label) top.getChildren().get(1)).setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #64748B;");
+
+        valor.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: " + corHex + ";");
+        card.getChildren().addAll(top, valor);
+        return card;
+    }
+
+    private void atualizarKpis() {
+        try {
+            long lotesAtivos = masterData.stream()
+                    .filter(e -> e.getQuantidade() != null && e.getQuantidade() > 0)
+                    .count();
+            int aExpirar = estoqueService.listarLotesAExpirar(30).size();
+            int criticos = estoqueService.gerarSugestoesReposicao().size();
+            BigDecimal valorTotal = masterData.stream()
+                    .filter(e -> e.getQuantidade() != null && e.getQuantidade() > 0)
+                    .map(e -> {
+                        BigDecimal custo = e.getPrecoCompra() != null
+                                ? e.getPrecoCompra()
+                                : (e.getProduto() != null && e.getProduto().getPrecoCompra() != null
+                                        ? e.getProduto().getPrecoCompra() : BigDecimal.ZERO);
+                        return custo.multiply(BigDecimal.valueOf(e.getQuantidade()));
+                    })
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (kpiLotesAtivos != null) kpiLotesAtivos.setText(String.valueOf(lotesAtivos));
+            if (kpiAExpirar != null) kpiAExpirar.setText(String.valueOf(aExpirar));
+            if (kpiCriticos != null) kpiCriticos.setText(String.valueOf(criticos));
+            if (kpiValorStock != null) kpiValorStock.setText(ao.allon.kubata.faturacao.util.Money.formatAOA(valorTotal));
+        } catch (Exception ignored) {
+            // Não bloquear a vista caso algum KPI falhe
+        }
     }
 
     private void setupHeader() {
@@ -95,17 +161,25 @@ public class EstoqueView extends VBox {
         btnAjuste.getStyleClass().add(Styles.BUTTON_OUTLINED);
         btnAjuste.setOnAction(e -> showAjusteModal());
 
+        Button btnContagem = new Button("Contagem Física", IconUtils.icon(Feather.CHECK_SQUARE, IconUtils.SIZE_SMALL));
+        btnContagem.getStyleClass().addAll(Styles.BUTTON_OUTLINED);
+        btnContagem.setOnAction(e -> showContagemFisicaModal());
+
         Button btnAtualizar = new Button("Atualizar", IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL));
         btnAtualizar.getStyleClass().add(Styles.BUTTON_OUTLINED);
-        btnAtualizar.setOnAction(e -> loadData());
+        btnAtualizar.setOnAction(e -> {
+            loadData();
+            atualizarKpis();
+        });
 
         boolean canEdit = sessionManager.hasAccess("ESTOQUE", "Editar");
         btnEntrada.setDisable(!canEdit);
         btnSaida.setDisable(!canEdit);
         btnTransferir.setDisable(!canEdit);
         btnAjuste.setDisable(!canEdit);
+        btnContagem.setDisable(!canEdit);
 
-        header.getChildren().addAll(titleBox, spacer, btnAtualizar, btnAjuste, btnTransferir, btnSaida, btnEntrada);
+        header.getChildren().addAll(titleBox, spacer, btnAtualizar, btnContagem, btnAjuste, btnTransferir, btnSaida, btnEntrada);
         getChildren().add(header);
     }
 
@@ -552,6 +626,7 @@ public class EstoqueView extends VBox {
 
                     estoqueService.ajustarStock(p, a, qtd, txtLote.getText().trim(), txtObs.getText().trim());
                     loadData();
+                    atualizarKpis();
                     return true;
                 } catch (Exception ex) {
                     AlertUtils.showExceptionAlert("Erro", "Não foi possível realizar o ajuste.", ex);
@@ -560,5 +635,98 @@ public class EstoqueView extends VBox {
             })
             .withCancelButton("Cancelar")
             .buildAndShow();
+    }
+
+    private void showContagemFisicaModal() {
+        VBox content = new VBox(12);
+        content.setPadding(new Insets(16));
+        content.setPrefWidth(460);
+
+        ComboBox<Produto> cbProd = new ComboBox<>(FXCollections.observableArrayList(produtoService.findAll()));
+        cbProd.setPromptText("Selecione o produto");
+        cbProd.setMaxWidth(Double.MAX_VALUE);
+
+        ComboBox<Armazem> cbArm = new ComboBox<>(FXCollections.observableArrayList(estoqueService.listarArmazens()));
+        cbArm.setPromptText("Selecione o armazém");
+        cbArm.setMaxWidth(Double.MAX_VALUE);
+
+        Label lblTeorico = new Label("Stock Teórico actual: —");
+        lblTeorico.setStyle("-fx-font-weight: bold; -fx-text-fill: #1E40AF;");
+
+        TextField txtFisico = new TextField();
+        txtFisico.setPromptText("Quantidade física contada");
+
+        Label lblDivergencia = new Label("Divergência: —");
+        lblDivergencia.setStyle("-fx-font-weight: bold;");
+
+        TextField txtMotivo = new TextField();
+        txtMotivo.setPromptText("Ex.: Contagem rotativa, quebra, sobra...");
+
+        Runnable recalcular = () -> {
+            Produto p = cbProd.getValue();
+            if (p == null) {
+                lblTeorico.setText("Stock Teórico actual: —");
+                lblDivergencia.setText("Divergência: —");
+                return;
+            }
+            int teorico = p.getStock() != null ? p.getStock() : 0;
+            lblTeorico.setText("Stock Teórico actual: " + teorico);
+            try {
+                int fisico = Integer.parseInt(txtFisico.getText().trim());
+                int diff = fisico - teorico;
+                String cls = diff == 0 ? "EXACTO" : (diff > 0 ? "SOBRA (+" + diff + ")" : "QUEBRA (" + diff + ")");
+                lblDivergencia.setText("Divergência: " + cls);
+                lblDivergencia.setStyle(diff == 0
+                        ? "-fx-font-weight: bold; -fx-text-fill: #217346;"
+                        : (diff > 0
+                                ? "-fx-font-weight: bold; -fx-text-fill: #1E40AF;"
+                                : "-fx-font-weight: bold; -fx-text-fill: #C62828;"));
+            } catch (Exception ignored) {
+                lblDivergencia.setText("Divergência: —");
+            }
+        };
+        cbProd.setOnAction(e -> recalcular.run());
+        txtFisico.textProperty().addListener((obs, ov, nv) -> recalcular.run());
+
+        content.getChildren().addAll(
+                new Label("Produto *"), cbProd,
+                new Label("Armazém *"), cbArm,
+                lblTeorico,
+                new Label("Stock Físico Contado *"), txtFisico,
+                lblDivergencia,
+                new Label("Motivo / Observação"), txtMotivo
+        );
+
+        modalService.create()
+                .title("Contagem Física — Acerto de Inventário")
+                .content(content)
+                .autoSize()
+                .withConfirmButton("Aplicar Acerto", () -> {
+                    try {
+                        Produto p = cbProd.getValue();
+                        Armazem a = cbArm.getValue();
+                        if (p == null || a == null) {
+                            AlertUtils.showWarningAlert("Campos Obrigatórios", "Selecione produto e armazém.");
+                            return false;
+                        }
+                        int fisico = Integer.parseInt(txtFisico.getText().trim());
+                        var res = estoqueService.aplicarAjusteInventarioFisico(p, a, fisico, txtMotivo.getText().trim());
+                        loadData();
+                        atualizarKpis();
+                        AlertUtils.showInfoAlert(
+                                "Acerto aplicado — " + res.classificacao(),
+                                "Produto: " + res.nomeProduto()
+                                        + "\nStock Teórico: " + res.stockTeorico()
+                                        + "\nStock Físico: " + res.stockFisico()
+                                        + "\nDiferença: " + res.diferenca()
+                        );
+                        return true;
+                    } catch (Exception ex) {
+                        AlertUtils.showExceptionAlert("Erro", "Não foi possível aplicar o acerto de inventário.", ex);
+                        return false;
+                    }
+                })
+                .withCancelButton("Cancelar")
+                .buildAndShow();
     }
 }

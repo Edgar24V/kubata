@@ -65,17 +65,23 @@ public class ModuleAccessService {
                 .anyMatch(module -> securityService.hasModuleAccess(user, module));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = AuthenticationException.class)
     public void assertCanEnterApplication(User user, String applicationCode) {
         if (!isCatalogEnabled(applicationCode)) {
             throw new AuthenticationException(
-                    "Este módulo está desactivado no Kubata Administrator."
+                    "O módulo \"" + applicationCode + "\" está desactivado ou não está incluído na edição activa.\n\n"
+                            + "Como resolver:\n"
+                            + "1. Abra o Kubata Administrator.\n"
+                            + "2. Aceda a Segurança → Licenças (ou Início → Aplicação → Licenciamento).\n"
+                            + "3. Active uma licença válida (.lic / KB2) cuja edição inclua este módulo e clique em «Sincronizar módulos»."
             );
         }
         if (!canEnterApplication(user, applicationCode)) {
             throw new AuthenticationException(
-                    "Não tem permissão para aceder a este módulo. "
-                            + "Peça ao administrador para atribuir o perfil correcto."
+                    "Não tem permissão ou licença activa para aceder ao módulo \"" + applicationCode + "\".\n\n"
+                            + "Como resolver:\n"
+                            + "1. Verifique no Kubata Administrator (Segurança → Licenças) se a edição activa inclui este módulo.\n"
+                            + "2. Em Segurança → Perfis / Utilizadores, confirme que a sua conta tem acesso ao módulo."
             );
         }
     }

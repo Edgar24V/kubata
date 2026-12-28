@@ -156,16 +156,29 @@ public class JasperViewerPane extends BorderPane {
         // Zoom avançado
         btnZoomOut = criarBotaoIcone(Material2MZ.ZOOM_OUT, "Diminuir Zoom (Ctrl+-)", e -> aplicarZoom(-0.25));
         btnZoomIn = criarBotaoIcone(Material2MZ.ZOOM_IN, "Aumentar Zoom (Ctrl++)", e -> aplicarZoom(0.25));
+        Button btnZoomReset = new Button("100%");
+        btnZoomReset.setTooltip(new Tooltip("Repor Zoom a 100% (Ctrl+0)"));
+        btnZoomReset.getStyleClass().addAll(Styles.BUTTON_OUTLINED);
+        btnZoomReset.setStyle("-fx-font-size: 11px; -fx-padding: 3 8 3 8;");
+        btnZoomReset.setOnAction(e -> definirZoom(1.0));
         btnFitWidth = criarBotaoIcone(Material2AL.ASPECT_RATIO, "Ajustar à Largura", e -> ajustarZoomLargura());
         btnFitPage = criarBotaoIcone(Material2AL.CROP_FREE, "Ajustar à Página", e -> ajustarZoomPagina());
-        
+
+        // Zoom rápido com Ctrl + Roda do rato
+        webView.setOnScroll(event -> {
+            if (event.isControlDown()) {
+                aplicarZoom(event.getDeltaY() > 0 ? 0.15 : -0.15);
+                event.consume();
+            }
+        });
+
         // Bind zoom combo
         cmbZoom.valueProperty().addListener((obs, old, val) -> {
             if (val != null) {
                 definirZoom(val);
             }
         });
-        
+
         // Bind label zoom
         zoomFactor.addListener((obs, old, val) -> {
             lblZoom.setText(String.format("%.0f%%", val.doubleValue() * 100));
@@ -181,36 +194,36 @@ public class JasperViewerPane extends BorderPane {
 
         // Busca
         txtBusca = new TextField();
-        txtBusca.setPromptText("Buscar... (Ctrl+F)");
-        txtBusca.setPrefWidth(180);
+        txtBusca.setPromptText("Pesquisar no documento... (Ctrl+F)");
+        txtBusca.setPrefWidth(210);
         txtBusca.setOnAction(e -> buscarTexto(txtBusca.getText()));
-        Button btnBuscar = criarBotaoIcone(Material2MZ.SEARCH, "Buscar", e -> buscarTexto(txtBusca.getText()));
+        Button btnBuscar = criarBotaoIcone(Material2MZ.SEARCH, "Pesquisar", e -> buscarTexto(txtBusca.getText()));
 
         // Exportação multi-formato
         MenuButton btnExportar = new MenuButton("Exportar");
         btnExportar.setGraphic(new FontIcon(Material2MZ.SAVE_ALT));
         btnExportar.getStyleClass().addAll(Styles.BUTTON_OUTLINED, Styles.SUCCESS);
-        
+
         MenuItem itemPdf = new MenuItem("PDF (.pdf)", new FontIcon(Material2MZ.PICTURE_AS_PDF));
         itemPdf.setOnAction(e -> exportarParaArquivo("pdf"));
-        
+
         MenuItem itemExcel = new MenuItem("Excel (.xlsx)", new FontIcon(Material2AL.GRID_ON));
         itemExcel.setOnAction(e -> exportarParaArquivo("xlsx"));
-        
+
         MenuItem itemWord = new MenuItem("Word (.docx)", new FontIcon(Material2AL.DESCRIPTION));
         itemWord.setOnAction(e -> exportarParaArquivo("docx"));
-        
+
         MenuItem itemHtml = new MenuItem("HTML (.html)", new FontIcon(Material2AL.CODE));
         itemHtml.setOnAction(e -> exportarParaArquivo("html"));
-        
+
         MenuItem itemCsv = new MenuItem("CSV (.csv)", new FontIcon(Material2AL.LIST));
         itemCsv.setOnAction(e -> exportarParaArquivo("csv"));
-        
+
         MenuItem itemXml = new MenuItem("XML (.xml)", new FontIcon(Material2AL.ACCOUNT_TREE));
         itemXml.setOnAction(e -> exportarParaArquivo("xml"));
-        
+
         btnExportar.getItems().addAll(itemPdf, itemExcel, itemWord, itemHtml, itemCsv, itemXml);
-        
+
         // Impressão
         Button btnImprimir = new Button("Imprimir", new FontIcon(Material2MZ.PRINT));
         btnImprimir.getStyleClass().addAll(Styles.BUTTON_OUTLINED, Styles.ACCENT);
@@ -218,10 +231,9 @@ public class JasperViewerPane extends BorderPane {
         btnImprimir.setTooltip(new Tooltip("Imprimir (Ctrl+P)"));
 
         // Separadores
-        Separator sep1 = new Separator();
-        Separator sep2 = new Separator();
-        Separator sep3 = new Separator();
-        Separator sep4 = new Separator();
+        Separator sep1 = new Separator(javafx.geometry.Orientation.VERTICAL);
+        Separator sep2 = new Separator(javafx.geometry.Orientation.VERTICAL);
+        Separator sep3 = new Separator(javafx.geometry.Orientation.VERTICAL);
 
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -229,12 +241,13 @@ public class JasperViewerPane extends BorderPane {
         ToolBar toolbar = new ToolBar(
             btnToggleThumbnails, sep1,
             btnPrimeira, btnAnterior, lblContadorPagina, btnProxima, btnUltima, sep2,
-            btnZoomOut, cmbZoom, btnZoomIn, btnFitWidth, btnFitPage, lblZoom, sep3,
+            btnZoomOut, cmbZoom, btnZoomIn, btnZoomReset, btnFitWidth, btnFitPage, lblZoom, sep3,
             txtBusca, btnBuscar, spacer,
             btnImprimir, btnExportar
         );
         toolbar.getStyleClass().add(Styles.FLAT);
-        
+        toolbar.setStyle("-fx-background-color: #F8FAFC; -fx-border-color: #E2E8F0; -fx-border-width: 0 0 1 0; -fx-padding: 6 12 6 12;");
+
         return toolbar;
     }
 
@@ -262,10 +275,14 @@ public class JasperViewerPane extends BorderPane {
         if (jasperPrint == null) return;
         String data = new SimpleDateFormat("dd/MM/yyyy HH:mm").format(new Date());
         int totalPaginas = getTotalPaginas();
-        String info = String.format("%s | %d página%s | %s", 
-            nomeRelatorio, 
-            totalPaginas, 
-            totalPaginas > 1 ? "s" : "", 
+        String formato = jasperPrint.getPageWidth() <= 260
+                ? "Térmico 80mm"
+                : (jasperPrint.getPageWidth() > jasperPrint.getPageHeight() ? "A4 Paisagem" : "A4 Retrato");
+        String info = String.format("%s  ·  %s  ·  %d página%s  ·  %s",
+            nomeRelatorio,
+            formato,
+            totalPaginas,
+            totalPaginas > 1 ? "s" : "",
             data);
         lblInfoDocumento.setText(info);
     }

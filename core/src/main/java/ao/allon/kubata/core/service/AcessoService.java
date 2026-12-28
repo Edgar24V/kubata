@@ -39,6 +39,21 @@ public class AcessoService {
     @Autowired
     private UserSecurityProfileService userSecurityProfileService;
 
+    @Autowired(required = false)
+    private ao.allon.kubata.core.license.ModuloLicencaService moduloLicencaService;
+
+    public void setModuloLicencaService(ao.allon.kubata.core.license.ModuloLicencaService moduloLicencaService) {
+        this.moduloLicencaService = moduloLicencaService;
+    }
+
+    private boolean isModuloLicenciado(String modulo) {
+        if (moduloLicencaService == null) {
+            return true;
+        }
+        String licenseCode = ao.allon.kubata.core.security.ModuleAccessRules.toLicenseModuleCode(modulo);
+        return licenseCode == null || moduloLicencaService.isAtivo(licenseCode);
+    }
+
     @Transactional
     public User salvarUsuario(User user, String rawPassword) {
         if (user.getId() == null) {
@@ -166,6 +181,7 @@ public class AcessoService {
     @Transactional(readOnly = true)
     public boolean temAcesso(User user, String modulo, String recurso, ao.allon.kubata.core.domain.PermissaoPerfil.Operacao operacao) {
         if (user == null) return false;
+        if (!isModuloLicenciado(modulo)) return false;
         if (!userSecurityProfileService.isModuleAllowed(user, modulo)) return false;
         if (user.isSuperadmin()) return true;
         if (user.getRole() == Role.ADMIN) return true;

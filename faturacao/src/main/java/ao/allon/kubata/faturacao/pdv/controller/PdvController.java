@@ -168,6 +168,7 @@ public class PdvController {
     private volatile boolean offlineMode = false;
     private volatile boolean useReportViewer = false;
     private volatile boolean virtualKeyboardEnabled = true;
+    private volatile boolean printDuplicateForClient = false;
 
     public java.util.List<FifoService.ResumoLoteFifoDto> getResumoFifo(Produto p) {
         if (p == null) return java.util.Collections.emptyList();
@@ -208,6 +209,7 @@ public class PdvController {
         this.offlineMode = prefs.getBoolean("offlineMode", false);
         this.useReportViewer = prefs.getBoolean("useReportViewer", false);
         this.virtualKeyboardEnabled = prefs.getBoolean("virtualKeyboardEnabled", true);
+        this.printDuplicateForClient = prefs.getBoolean("printDuplicateForClient", false);
         ao.allon.kubata.faturacao.ui.components.VirtualKeyboardPopup.setEnabled(this.virtualKeyboardEnabled);
     }
 
@@ -224,6 +226,8 @@ public class PdvController {
     public void setOfflineMode(boolean v) { this.offlineMode = v; prefs.putBoolean("offlineMode", v); }
     public boolean isUseReportViewerEnabled() { return useReportViewer; }
     public void setUseReportViewerEnabled(boolean v) { this.useReportViewer = v; prefs.putBoolean("useReportViewer", v); }
+    public boolean isPrintDuplicateForClientEnabled() { return printDuplicateForClient; }
+    public void setPrintDuplicateForClientEnabled(boolean v) { this.printDuplicateForClient = v; prefs.putBoolean("printDuplicateForClient", v); }
     public boolean isVirtualKeyboardEnabled() { return virtualKeyboardEnabled; }
     public void setVirtualKeyboardEnabled(boolean v) { 
         this.virtualKeyboardEnabled = v; 
@@ -902,11 +906,40 @@ public class PdvController {
                 caixaService.registrarVenda(entry.getValue(), entry.getKey());
             }
             
-            imprimirCupom(fatura);
-            
             carrinho.clear();
             if (onMetricsChanged != null) onMetricsChanged.run();
-            AlertUtils.showInfoAlert("Sucesso", "Venda realizada com sucesso!\nFatura: " + fatura.getNumero());
+
+            if (autoPrint) {
+                final Fatura faturaEmitida = fatura;
+                javafx.scene.control.CheckBox chkDuplicado = new javafx.scene.control.CheckBox(
+                        "Imprimir também 2ª via (DUPLICADO) para o cliente — norma AGT");
+                chkDuplicado.setSelected(printDuplicateForClient);
+                chkDuplicado.setWrapText(true);
+
+                javafx.scene.layout.VBox box = new javafx.scene.layout.VBox(10,
+                        new Label("Venda realizada com sucesso!\nFatura: " + faturaEmitida.getNumero()
+                                + "\n\nPretende imprimir a fatura agora?"),
+                        chkDuplicado);
+                box.setPadding(new javafx.geometry.Insets(6, 4, 6, 4));
+
+                modalService.create()
+                        .title("Imprimir fatura?")
+                        .content(box)
+                        .autoSize()
+                        .withConfirmButton("Imprimir", () -> {
+                            boolean duplicado = chkDuplicado.isSelected();
+                            setPrintDuplicateForClientEnabled(duplicado);
+                            imprimirCupom(faturaEmitida);
+                            if (duplicado) {
+                                imprimirCupomDuplicado(faturaEmitida);
+                            }
+                            return true;
+                        })
+                        .withCancelButton("Não imprimir")
+                        .buildAndShow();
+            } else {
+                AlertUtils.showInfoAlert("Sucesso", "Venda realizada com sucesso!\nFatura: " + fatura.getNumero());
+            }
             
         } catch (Exception e) {
             auditLogService.log("VENDA_ERRO", e.getMessage());
@@ -1455,6 +1488,75 @@ public class PdvController {
             .buildAndShow();
     }
      
+    /**
+     * Imprime a cópia {@code DUPLICADO} (norma AGT / SAF-T-AO) destinada ao cliente,
+     * mantendo a mesma numeração e hash do documento original.
+     */
+    private void imprimirCupomDuplicado(Fatura fatura) {
+        try {
+            if (!autoPrint) return;
+            InvoiceReportData header = new InvoiceReportData(
+                    fatura.getNumero(),
+                    java.time.LocalDateTime.now(),
+                    java.time.LocalDateTime.now(),
+                    (fatura.getUsuario() != null
+                            ? ((fatura.getUsuario().getNome() != null && !fatura.getUsuario().getNome().isBlank())
+                                ? fatura.getUsuario().getNome()
+                                : (fatura.getUsuario().getUsername() != null ? fatura.getUsuario().getUsername() : ""))
+                            : ""),
+                    fatura.getCliente() != null ? fatura.getCliente().getNome() : "Consumidor Final",
+                    fatura.getCliente() != null ? fatura.getCliente().getNif() : "999999999",
+                    fatura.getSubtotal(),
+                    fatura.getIva(),
+                    fatura.getTotal(),
+                    BigDecimal.ZERO,
+                    fatura.getTotalRetencao() != null ? fatura.getTotalRetencao() : java.math.BigDecimal.ZERO,
+                    fatura.getHash(),
+                    ao.allon.kubata.faturacao.domain.enums.EstadoDocumento.DUPLICADO.getTextoDocumento()
+            );
+
+            java.util.List<InvoiceItemData> items = new java.util.ArrayList<>();
+            for (ItemFatura it : fatura.getItens()) {
+                java.math.BigDecimal q = it.getQuantidadeDecimal() != null
+                        ? it.getQuantidadeDecimal()
+                        : java.math.BigDecimal.valueOf(it.getQuantidade() != null ? it.getQuantidade() : 0);
+                String unit = "un";
+                if (it.getProduto() != null && it.getProduto().getUnidadeMedida() != null) {
+                    unit = switch (it.getProduto().getUnidadeMedida()) {
+                        case KILOGRAMA -> "kg";
+                        case LITRO -> "L";
+                        case METRO -> "m";
+                        case HORA, SERVICO -> "h";
+                        case CAIXA -> "cx";
+                        default -> "un";
+                    };
+                }
+                items.add(new InvoiceItemData(
+                        it.getProduto() != null ? String.valueOf(it.getProduto().getId()) : "-",
+                        it.getDescricao(),
+                        q,
+                        unit,
+                        it.getPrecoUnitario(),
+                        it.getPercentualIva(),
+                        it.getTotal(),
+                        it.getCodigoIsencao(),
+                        it.getMotivoIsencao()
+                ));
+            }
+
+            net.sf.jasperreports.engine.JasperPrint jp = invoiceReportService.createInvoiceThermalPrint(header, items);
+            if (useReportViewer) {
+                jasperReportService.showReport(jp);
+                return;
+            }
+            String printer = selectedPrinterName != null ? selectedPrinterName : getDefaultPrinterName();
+            invoiceReportService.printJasper(jp, printer);
+        } catch (Exception e) {
+            AlertUtils.showExceptionAlert("Erro na Impressão (Duplicado)",
+                    "Não foi possível imprimir a 2ª via (DUPLICADO) para o cliente.", e);
+        }
+    }
+
     private void imprimirCupom(Fatura fatura) {
         try {
             if (!autoPrint) return;

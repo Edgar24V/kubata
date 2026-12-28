@@ -1294,62 +1294,87 @@ public class PdvView extends BorderPane {
     private Button createProductCard(Produto p) {
         Button card = new Button();
         card.getStyleClass().addAll("product-card");
-        card.setPrefSize(160, 120);
-        card.setMaxSize(160, 120);
-        
-        VBox content = new VBox(2);
+        card.setPrefSize(165, 168);
+        card.setMaxSize(165, 168);
+
+        VBox content = new VBox(4);
         content.setAlignment(Pos.CENTER);
-        
+
+        // Miniatura do produto (suporta URL da internet e ficheiro local do PC)
+        StackPane thumbBox = new StackPane();
+        thumbBox.setMinSize(56, 56);
+        thumbBox.setMaxSize(56, 56);
+        thumbBox.setStyle("-fx-background-color: #F4F8F6; -fx-border-color: #D5E4DC; -fx-border-radius: 8; -fx-background-radius: 8;");
+        String imgUrl = p.getImagemUrl();
+        if (imgUrl != null && !imgUrl.isBlank()) {
+            try {
+                String raw = imgUrl.trim();
+                String uri = (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file:"))
+                        ? raw
+                        : new java.io.File(raw).toURI().toString();
+                javafx.scene.image.ImageView iv = new javafx.scene.image.ImageView(
+                        new javafx.scene.image.Image(uri, 52, 52, true, true, true));
+                iv.setFitWidth(52);
+                iv.setFitHeight(52);
+                iv.setPreserveRatio(true);
+                thumbBox.getChildren().add(iv);
+            } catch (Exception ignored) {
+                thumbBox.getChildren().add(IconUtils.icon(Feather.PACKAGE, 20));
+            }
+        } else {
+            thumbBox.getChildren().add(IconUtils.icon(Feather.PACKAGE, 20));
+        }
+
         Label name = new Label(p.getNome());
         name.setWrapText(true);
         name.setTextAlignment(TextAlignment.CENTER);
-        name.setStyle("-fx-font-weight: bold; -fx-font-size: 1.1em;");
-        
+        name.setStyle("-fx-font-weight: bold; -fx-font-size: 1.0em;");
+
         Label price = new Label(currencyFormat.format(p.getPrecoUnitario()));
         price.getStyleClass().add(Styles.ACCENT);
         price.setStyle("-fx-font-weight: bold;");
-        
+
         Label stock = new Label("Stock: " + formatStock(p));
         stock.getStyleClass().add(Styles.TEXT_SMALL);
 
         VBox fifoInfo = new VBox(1);
         fifoInfo.setAlignment(Pos.CENTER);
-        
+
         try {
             var lotes = controller.getResumoFifo(p);
             if (lotes != null && lotes.size() > 1) {
                 // Se houver mais de um lote, mostrar detalhamento antigo vs novo
                 var loteAntigo = lotes.get(0);
                 var loteNovo = lotes.get(lotes.size() - 1);
-                
-                Label lblAntigo = new Label(String.format("Antigo: %d (%s)", 
-                        loteAntigo.quantidade(), 
+
+                Label lblAntigo = new Label(String.format("Antigo: %d (%s)",
+                        loteAntigo.quantidade(),
                         Money.format(loteAntigo.precoVenda())));
-                lblAntigo.setStyle("-fx-font-size: 0.8em; -fx-text-fill: -color-warning-fg;");
-                
-                Label lblNovo = new Label(String.format("Novo: %d (%s)", 
-                        loteNovo.quantidade(), 
+                lblAntigo.setStyle("-fx-font-size: 0.78em; -fx-text-fill: -color-warning-fg;");
+
+                Label lblNovo = new Label(String.format("Novo: %d (%s)",
+                        loteNovo.quantidade(),
                         Money.format(loteNovo.precoVenda())));
-                lblNovo.setStyle("-fx-font-size: 0.8em; -fx-text-fill: -color-success-fg;");
-                
+                lblNovo.setStyle("-fx-font-size: 0.78em; -fx-text-fill: -color-success-fg;");
+
                 fifoInfo.getChildren().addAll(lblAntigo, lblNovo);
-                
+
                 // Adiciona um badge visual de "Multi-Lote"
                 Label badge = new Label("MULTI-LOTE");
                 badge.getStyleClass().addAll("badge", Styles.SMALL, Styles.WARNING);
                 content.getChildren().add(0, badge);
             }
         } catch (Exception ignore) {}
-        
-        content.getChildren().addAll(name, price, stock, fifoInfo);
+
+        content.getChildren().addAll(thumbBox, name, price, stock, fifoInfo);
         card.setGraphic(content);
         card.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-        
+
         card.setOnAction(e -> {
             lastSelectedProduct = p;
             controller.adicionarProdutoAoCarrinho(p, 1);
         });
-        
+
         return card;
     }
 

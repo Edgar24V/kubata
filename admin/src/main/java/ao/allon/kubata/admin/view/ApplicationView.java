@@ -7,6 +7,9 @@ import ao.allon.kubata.admin.ui.modal.ModalManager;
 import ao.allon.kubata.admin.ui.util.IconUtils;
 import ao.allon.kubata.core.domain.ModuloSistema;
 import ao.allon.kubata.core.domain.ParametroSistema;
+import ao.allon.kubata.core.license.LicencaChaveV2;
+import ao.allon.kubata.core.license.LicencaEdicaoService;
+import ao.allon.kubata.core.license.LicencaLimitesService;
 import ao.allon.kubata.core.module.ModuleRegistry;
 import ao.allon.kubata.core.repository.BackupRecordRepository;
 import ao.allon.kubata.core.repository.ModuloSistemaRepository;
@@ -14,8 +17,6 @@ import ao.allon.kubata.core.repository.ParametroSistemaRepository;
 import ao.allon.kubata.core.ui.table.AdvancedTableView;
 import ao.allon.kubata.core.ui.table.TableUtils;
 import javafx.application.Platform;
-import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -23,13 +24,20 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
 import javafx.scene.layout.*;
+import javafx.stage.FileChooser;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
 import org.kordamp.ikonli.feather.Feather;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import javax.sql.DataSource;
@@ -38,8 +46,11 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -61,19 +72,51 @@ public class ApplicationView extends VBox {
     private final ModuleInstallationService moduleInstallationService;
     private final DataSource dataSource;
     private final ObjectProvider<JrxmlStudioView> jrxmlStudioProvider;
+    private final LicencaEdicaoService licencaEdicaoService;
+    private final LicencaLimitesService licencaLimitesService;
 
     private final TabPane tabPane = new TabPane();
-    
+
     // Dados
     private final ObservableList<ModuloSistema> modulos = FXCollections.observableArrayList();
     private final ObservableList<DatabaseUpdate> updates = FXCollections.observableArrayList();
     private final ObservableList<DatabaseTable> dbTables = FXCollections.observableArrayList();
+    private Map<String, Boolean> modulosNaEdicaoAtiva = new LinkedHashMap<>();
 
+    // Toolbar
+    private Label toolbarEditionBadge;
+    private Label toolbarStateBadge;
+
+    // Módulos tab
+    private AdvancedTableView<ModuloSistema> modulesTable;
+    private TextField modulesSearchField;
+    private ComboBox<String> modulesFilterBox;
+    private Label modKpiTotal;
+    private Label modKpiEdition;
+    private Label modKpiRuntime;
+    private Label modKpiInstalled;
+
+    // Base de Dados tab
     private Label databaseNameValue;
     private Label schemaVersionValue;
     private Label lastBackupValue;
     private Label migrationStatusLabel;
     private Button btnApplyMigrations;
+
+    // Licenciamento sub-tab
+    private HBox licBannerBox;
+    private Label licEditionTitle;
+    private Label licStateBadge;
+    private Label licTitularValue;
+    private Label licValidadeValue;
+    private Label licFormatoValue;
+    private Label licFingerprintValue;
+    private Label licEmpresasLabel;
+    private ProgressBar licEmpresasBar;
+    private Label licUsersLabel;
+    private ProgressBar licUsersBar;
+    private FlowPane licModulesFlow;
+    private Label licClockWarning;
 
     public ApplicationView(ModuloSistemaRepository moduloRepository,
                            BackupRecordRepository backupRecordRepository,
@@ -85,7 +128,9 @@ public class ApplicationView extends VBox {
                            ModuleRegistry moduleRegistry,
                            ModuleInstallationService moduleInstallationService,
                            DataSource dataSource,
-                           ObjectProvider<JrxmlStudioView> jrxmlStudioProvider) {
+                           ObjectProvider<JrxmlStudioView> jrxmlStudioProvider,
+                           LicencaEdicaoService licencaEdicaoService,
+                           LicencaLimitesService licencaLimitesService) {
         this.moduloRepository = moduloRepository;
         this.backupRecordRepository = backupRecordRepository;
         this.modalManager = modalManager;
@@ -97,9 +142,11 @@ public class ApplicationView extends VBox {
         this.moduleInstallationService = moduleInstallationService;
         this.dataSource = dataSource;
         this.jrxmlStudioProvider = jrxmlStudioProvider;
+        this.licencaEdicaoService = licencaEdicaoService;
+        this.licencaLimitesService = licencaLimitesService;
 
         buildUI();
-        
+
         // Carregamento assíncrono para evitar erros no construtor
         Platform.runLater(this::refreshAll);
     }
@@ -139,55 +186,96 @@ public class ApplicationView extends VBox {
         HBox box = new HBox(12);
         box.getStyleClass().add("header-box");
         box.setAlignment(Pos.CENTER_LEFT);
-        box.setPadding(new Insets(10, 20, 10, 20));
+        box.setPadding(new Insets(12, 20, 12, 20));
 
-        Label title = new Label("Gestão de Infraestrutura e Aplicação", IconUtils.icon(Feather.CPU, 18));
+        Label icon = new Label("", IconUtils.icon(Feather.CPU, 20));
+        icon.setStyle("-fx-text-fill: -kubata-green-dark;");
+
+        VBox titleBox = new VBox(2);
+        Label title = new Label("Gestão da Aplicação & Infraestrutura");
         title.getStyleClass().add("h3");
         title.setStyle("-fx-text-fill: -kubata-green-dark;");
+        Label subtitle = new Label("Módulos por edição, manutenção da base de dados, Web API, licenciamento e relatórios.");
+        subtitle.getStyleClass().add("text-muted");
+        titleBox.getChildren().addAll(title, subtitle);
 
         Pane spacer = new Pane();
         HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        toolbarEditionBadge = new Label("—");
+        toolbarEditionBadge.getStyleClass().addAll("kubata-license-badge", "kubata-license-badge-neutral");
+
+        toolbarStateBadge = new Label("A CARREGAR");
+        toolbarStateBadge.getStyleClass().addAll("kubata-license-badge", "kubata-license-badge-neutral");
+
+        Button btnRefresh = new Button("Atualizar", IconUtils.icon(Feather.REFRESH_CW, IconUtils.SIZE_SMALL));
+        btnRefresh.getStyleClass().add("button-outlined");
+        btnRefresh.setOnAction(e -> refreshAll());
 
         Button btnUpdate = new Button("Procurar Atualizações", IconUtils.icon(Feather.DOWNLOAD_CLOUD, IconUtils.SIZE_SMALL));
         btnUpdate.getStyleClass().add("button-success");
         btnUpdate.setOnAction(e -> checkForUpdates());
 
-        box.getChildren().addAll(title, spacer, btnUpdate);
+        box.getChildren().addAll(icon, titleBox, spacer, toolbarEditionBadge, toolbarStateBadge, btnRefresh, btnUpdate);
         return box;
     }
 
     private Node buildModulesTab() {
         VBox content = new VBox(12);
-        content.setPadding(new Insets(15));
+        content.setPadding(new Insets(16, 18, 14, 18));
 
-        HBox heading = new HBox(10);
-        heading.setAlignment(Pos.CENTER_LEFT);
-
-        VBox headingText = new VBox(2);
-        Label title = new Label("Módulos Kubata registados no runtime");
-        title.getStyleClass().add("h4");
-        Label subtitle = new Label(
-                "O catálogo é construído a partir dos módulos reais registados pelo Spring/ModuleRegistry."
+        // KPIs rápidos
+        modKpiTotal = new Label("0");
+        modKpiEdition = new Label("0");
+        modKpiRuntime = new Label("0");
+        modKpiInstalled = new Label("0");
+        HBox kpis = new HBox(10,
+                createMiniKpi("MÓDULOS NO CATÁLOGO", Feather.PACKAGE, modKpiTotal),
+                createMiniKpi("INCLUÍDOS NA EDIÇÃO", Feather.KEY, modKpiEdition),
+                createMiniKpi("NO RUNTIME", Feather.CPU, modKpiRuntime),
+                createMiniKpi("ACTIVOS / INSTALADOS", Feather.CHECK_CIRCLE, modKpiInstalled)
         );
-        subtitle.getStyleClass().add("text-muted");
-        subtitle.setWrapText(true);
-        headingText.getChildren().addAll(title, subtitle);
+
+        // Barra de pesquisa, filtros e acções
+        HBox filterBar = new HBox(10);
+        filterBar.setAlignment(Pos.CENTER_LEFT);
+
+        modulesSearchField = new TextField();
+        modulesSearchField.setPromptText("Pesquisar módulo, código ou versão...");
+        modulesSearchField.setPrefWidth(290);
+        modulesSearchField.textProperty().addListener((obs, old, val) -> applyModulesFilter());
+
+        modulesFilterBox = new ComboBox<>(FXCollections.observableArrayList(
+                "Todos", "Incluídos na edição", "Bloqueados pela edição", "Activos", "Inactivos", "No Runtime"
+        ));
+        modulesFilterBox.setValue("Todos");
+        modulesFilterBox.setPrefWidth(185);
+        modulesFilterBox.valueProperty().addListener((obs, old, val) -> applyModulesFilter());
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
+        Button btnSyncEdition = new Button(
+                "Sincronizar com Edição",
+                IconUtils.icon(Feather.KEY, 13)
+        );
+        btnSyncEdition.getStyleClass().add("button-primary");
+        btnSyncEdition.setOnAction(e -> sincronizarModulosComEdicao());
+
         Button btnSync = new Button(
-                "Sincronizar Módulos",
+                "Sincronizar Runtime",
                 IconUtils.icon(Feather.REFRESH_CW, 13)
         );
         btnSync.getStyleClass().add("button-outlined");
         btnSync.setOnAction(e -> synchronizeModules());
 
-        heading.getChildren().addAll(headingText, spacer, btnSync);
+        filterBar.getChildren().addAll(modulesSearchField, modulesFilterBox, spacer, btnSyncEdition, btnSync);
 
-        AdvancedTableView<ModuloSistema> table = new AdvancedTableView<>(modulos);
-        TableUtils.standardize(table);
-        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        modulesTable = new AdvancedTableView<>(modulos);
+        modulesTable.setEntityName("Módulo");
+        modulesTable.setPlaceholder(new Label("Nenhum módulo corresponde aos filtros selecionados."));
+        TableUtils.standardize(modulesTable);
+        modulesTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
         TableColumn<ModuloSistema, String> colModule = TableUtils.createTextColumn(
                 "Módulo",
@@ -199,15 +287,38 @@ public class ApplicationView extends VBox {
                 "Código",
                 m -> new SimpleStringProperty(m.getValue().getCodigo())
         );
-        colCode.setPrefWidth(100);
+        colCode.setPrefWidth(95);
 
         TableColumn<ModuloSistema, String> colVersion = TableUtils.createTextColumn(
                 "Versão",
                 m -> new SimpleStringProperty(m.getValue().getVersao())
         );
-        colVersion.setPrefWidth(85);
+        colVersion.setPrefWidth(75);
 
-        TableColumn<ModuloSistema, String> colViews = new TableColumn<>("Funcionalidades");
+        TableColumn<ModuloSistema, String> colEdition = new TableColumn<>("Na Edição");
+        colEdition.setCellValueFactory(cell -> new SimpleStringProperty(
+                isModuloNaEdicaoAtiva(cell.getValue()) ? "Incluído" : "Bloqueado"
+        ));
+        colEdition.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    return;
+                }
+                Label badge = new Label(item);
+                badge.getStyleClass().addAll(
+                        "kubata-license-badge",
+                        "Incluído".equals(item) ? "kubata-license-badge-success" : "kubata-license-badge-neutral"
+                );
+                setGraphic(badge);
+                setAlignment(Pos.CENTER);
+            }
+        });
+        colEdition.setPrefWidth(100);
+
+        TableColumn<ModuloSistema, String> colViews = new TableColumn<>("Views");
         colViews.setCellValueFactory(cell -> {
             ModuloSistema modulo = cell.getValue();
             int count = moduleRegistry.getModule(modulo.getCodigo())
@@ -215,13 +326,13 @@ public class ApplicationView extends VBox {
                     .orElse(0);
             return new SimpleStringProperty(String.valueOf(count));
         });
-        colViews.setPrefWidth(105);
+        colViews.setPrefWidth(65);
 
         TableColumn<ModuloSistema, String> colRuntime = new TableColumn<>("Runtime");
         colRuntime.setCellValueFactory(cell -> {
             ModuloSistema modulo = cell.getValue();
             boolean registered = moduleRegistry.isModuleRegistered(modulo.getCodigo());
-            return new SimpleStringProperty(registered ? "Registado" : "Não registado");
+            return new SimpleStringProperty(registered ? "Registado" : "Ausente");
         });
         colRuntime.setCellFactory(column -> new TableCell<>() {
             @Override
@@ -231,16 +342,16 @@ public class ApplicationView extends VBox {
                     setGraphic(null);
                     return;
                 }
-
                 Label badge = new Label(item);
                 badge.getStyleClass().addAll(
-                        "badge",
-                        "badge-".concat("Registado".equals(item) ? "success" : "danger")
+                        "kubata-license-badge",
+                        "Registado".equals(item) ? "kubata-license-badge-success" : "kubata-license-badge-neutral"
                 );
                 setGraphic(badge);
+                setAlignment(Pos.CENTER);
             }
         });
-        colRuntime.setPrefWidth(110);
+        colRuntime.setPrefWidth(95);
 
         TableColumn<ModuloSistema, String> colStatus = new TableColumn<>("Estado");
         colStatus.setCellValueFactory(cell ->
@@ -259,35 +370,34 @@ public class ApplicationView extends VBox {
                     return;
                 }
 
-                Label badge = new Label(item.toUpperCase());
-                badge.getStyleClass().add("badge");
-
+                Label badge = new Label(item);
+                badge.getStyleClass().add("kubata-license-badge");
                 if (item.equalsIgnoreCase("Activo")) {
-                    badge.getStyleClass().add("badge-success");
+                    badge.getStyleClass().add("kubata-license-badge-success");
                 } else if (item.equalsIgnoreCase("Disponível")
                         || item.equalsIgnoreCase("Actualização Pendente")) {
-                    badge.getStyleClass().add("badge-warning");
-                } else if (item.equalsIgnoreCase("Erro")) {
-                    badge.getStyleClass().add("badge-danger");
+                    badge.getStyleClass().add("kubata-license-badge-warning");
+                } else if (item.equalsIgnoreCase("Erro") || item.equalsIgnoreCase("Inactivo")) {
+                    badge.getStyleClass().add("kubata-license-badge-danger");
                 } else {
-                    badge.getStyleClass().add("badge-info");
+                    badge.getStyleClass().add("kubata-license-badge-neutral");
                 }
-
                 setGraphic(badge);
+                setAlignment(Pos.CENTER);
             }
         });
-        colStatus.setPrefWidth(125);
+        colStatus.setPrefWidth(110);
 
-        TableColumn<ModuloSistema, String> colInstalled = new TableColumn<>("Instalado em");
-        colInstalled.setCellValueFactory(cell -> {
-            LocalDateTime installedAt = cell.getValue().getInstaladoEm();
-            return new SimpleStringProperty(
-                    installedAt == null
-                            ? "Não instalado"
-                            : installedAt.format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
-            );
+        TableColumn<ModuloSistema, String> colValidity = new TableColumn<>("Validade Licença");
+        colValidity.setCellValueFactory(cell -> {
+            LocalDateTime val = cell.getValue().getLicencaValidade();
+            if (val != null) {
+                return new SimpleStringProperty(val.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+            }
+            boolean hasKey = cell.getValue().getLicencaChave() != null && !cell.getValue().getLicencaChave().isBlank();
+            return new SimpleStringProperty(hasKey ? "Perpétua" : "—");
         });
-        colInstalled.setPrefWidth(130);
+        colValidity.setPrefWidth(110);
 
         TableColumn<ModuloSistema, Void> colActions = new TableColumn<>("Ações");
         colActions.setCellFactory(column -> new TableCell<>() {
@@ -300,10 +410,8 @@ public class ApplicationView extends VBox {
                     if (selected == null) {
                         return;
                     }
-
                     boolean installed = selected.getEstado() == ModuloSistema.EstadoModulo.ACTIVO
                             && selected.getInstaladoEm() != null;
-
                     openModuleInstallation(selected, installed);
                 });
             }
@@ -311,52 +419,110 @@ public class ApplicationView extends VBox {
             @Override
             protected void updateItem(Void item, boolean empty) {
                 super.updateItem(item, empty);
-
                 if (empty || getIndex() < 0 || getIndex() >= getTableView().getItems().size()) {
                     setGraphic(null);
                     return;
                 }
-
                 ModuloSistema modulo = getTableView().getItems().get(getIndex());
                 boolean installed = modulo.getEstado() == ModuloSistema.EstadoModulo.ACTIVO
                         && modulo.getInstaladoEm() != null;
-
-                actionButton.setText(installed ? "Reinicializar" : "Instalar");
-                actionButton.setGraphic(
-                        IconUtils.icon(
-                                installed ? Feather.REFRESH_CW : Feather.PLAY_CIRCLE,
-                                12
-                        )
-                );
-
+                boolean licensed = isModuloNaEdicaoAtiva(modulo);
+                actionButton.setText(installed ? "Reinicializar" : (licensed ? "Instalar" : "Sem licença"));
+                actionButton.setDisable(!installed && !licensed);
+                actionButton.setGraphic(IconUtils.icon(
+                        installed ? Feather.REFRESH_CW : (licensed ? Feather.PLAY_CIRCLE : Feather.LOCK), 12));
                 setGraphic(actionButton);
                 setAlignment(Pos.CENTER);
             }
         });
         colActions.setPrefWidth(125);
 
-        table.getColumns().addAll(
-                colModule,
-                colCode,
-                colVersion,
-                colViews,
-                colRuntime,
-                colStatus,
-                colInstalled,
-                colActions
+        modulesTable.getColumns().addAll(
+                colModule, colCode, colVersion, colEdition, colViews,
+                colRuntime, colStatus, colValidity, colActions
         );
 
         Label footer = new Label(
-                "Nota: os módulos são componentes reais do projecto Kubata. "
-                        + "A instalação aqui não descarrega ficheiros externos; regista o módulo, "
-                        + "executa a inicialização real e persiste o estado administrativo."
+                "Os módulos são componentes reais do Kubata. A disponibilidade é controlada pela edição activa "
+                        + "(Starter / POS / Professional) e sincronizada com adm_modulo_sistema."
         );
         footer.getStyleClass().add("text-muted");
         footer.setWrapText(true);
 
-        content.getChildren().addAll(heading, table, footer);
-        VBox.setVgrow(table, Priority.ALWAYS);
+        content.getChildren().addAll(kpis, filterBar, modulesTable, footer);
+        VBox.setVgrow(modulesTable, Priority.ALWAYS);
         return content;
+    }
+
+    private VBox createMiniKpi(String title, Feather icon, Label value) {
+        VBox card = new VBox(2);
+        card.getStyleClass().add("kubata-licenses-kpi");
+        card.setPadding(new Insets(10, 14, 10, 14));
+        card.setMinWidth(155);
+        HBox.setHgrow(card, Priority.ALWAYS);
+
+        HBox line = new HBox(6, new Label("", IconUtils.icon(icon, 13)), new Label(title));
+        line.setAlignment(Pos.CENTER_LEFT);
+        line.getChildren().get(0).getStyleClass().add("kubata-licenses-kpi-icon");
+        line.getChildren().get(1).getStyleClass().add("kubata-licenses-kpi-title");
+
+        value.getStyleClass().add("kubata-licenses-kpi-value");
+        card.getChildren().addAll(line, value);
+        return card;
+    }
+
+    private boolean isModuloNaEdicaoAtiva(ModuloSistema modulo) {
+        if (modulo == null || modulo.getCodigo() == null) {
+            return false;
+        }
+        String canonico = LicencaEdicaoService.normalizarCodigoModulo(modulo.getCodigo());
+        return Boolean.TRUE.equals(modulosNaEdicaoAtiva.get(canonico));
+    }
+
+    private void applyModulesFilter() {
+        if (modulesTable == null) {
+            return;
+        }
+        String q = modulesSearchField == null ? "" : modulesSearchField.getText().trim().toLowerCase(Locale.ROOT);
+        String filter = modulesFilterBox == null ? "Todos" : modulesFilterBox.getValue();
+
+        modulesTable.setFilter(m -> {
+            if (m == null) {
+                return false;
+            }
+            boolean textOk = q.isBlank()
+                    || (m.getNome() != null && m.getNome().toLowerCase(Locale.ROOT).contains(q))
+                    || (m.getCodigo() != null && m.getCodigo().toLowerCase(Locale.ROOT).contains(q))
+                    || (m.getVersao() != null && m.getVersao().toLowerCase(Locale.ROOT).contains(q));
+
+            boolean stateOk = switch (filter) {
+                case "Incluídos na edição" -> isModuloNaEdicaoAtiva(m);
+                case "Bloqueados pela edição" -> !isModuloNaEdicaoAtiva(m);
+                case "Activos" -> m.getEstado() == ModuloSistema.EstadoModulo.ACTIVO;
+                case "Inactivos" -> m.getEstado() == ModuloSistema.EstadoModulo.INACTIVO;
+                case "No Runtime" -> moduleRegistry.isModuleRegistered(m.getCodigo());
+                default -> true;
+            };
+            return textOk && stateOk;
+        });
+    }
+
+    private void sincronizarModulosComEdicao() {
+        int[] alterados = {0};
+        persistenceService.executeAsync(
+                () -> alterados[0] = licencaEdicaoService.sincronizarModulosSistemaComEdicaoAtiva(),
+                "MODULE_SYNC_EDITION",
+                "LICENCAS",
+                "Sincronização de módulos com a edição activa",
+                () -> Platform.runLater(() -> {
+                    refreshAll();
+                    notificationService.showSuccess(
+                            "Módulos sincronizados",
+                            "Edição " + LicencaEdicaoService.nomeAmigavelEdicao(licencaEdicaoService.edicaoAtiva())
+                                    + " aplicada. Registos actualizados: " + alterados[0] + "."
+                    );
+                })
+        );
     }
 
     private void synchronizeModules() {
@@ -459,6 +625,7 @@ public class ApplicationView extends VBox {
                 createStatCard("Schema Version", schemaVersionValue, Feather.HASH),
                 createStatCard("Último Backup", lastBackupValue, Feather.ARCHIVE)
         );
+        stats.getChildren().forEach(card -> HBox.setHgrow(card, Priority.ALWAYS));
 
         VBox migrationBox = new VBox(10);
         migrationBox.getStyleClass().add("card");
@@ -514,12 +681,32 @@ public class ApplicationView extends VBox {
                         u -> new SimpleStringProperty(u.getValue().getDate())
                 )
         );
-        table.getColumns().add(
-                TableUtils.createTextColumn(
-                        "Estado",
-                        u -> new SimpleStringProperty(u.getValue().getStatus())
-                )
-        );
+        TableColumn<DatabaseUpdate, String> colMigStatus = new TableColumn<>("Estado");
+        colMigStatus.setCellValueFactory(u -> new SimpleStringProperty(u.getValue().getStatus()));
+        colMigStatus.setCellFactory(column -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setGraphic(null);
+                    return;
+                }
+                String lower = item.toLowerCase(Locale.ROOT);
+                String badgeClass = (lower.contains("success") || lower.contains("baseline"))
+                        ? "kubata-license-badge-success"
+                        : (lower.contains("pending")
+                                ? "kubata-license-badge-warning"
+                                : (lower.contains("fail") || lower.contains("missing")
+                                        ? "kubata-license-badge-danger"
+                                        : "kubata-license-badge-neutral"));
+                Label badge = new Label(item);
+                badge.getStyleClass().addAll("kubata-license-badge", badgeClass);
+                setGraphic(badge);
+                setAlignment(Pos.CENTER);
+            }
+        });
+        colMigStatus.setPrefWidth(130);
+        table.getColumns().add(colMigStatus);
         VBox.setVgrow(table, Priority.ALWAYS);
 
         HBox schemaActions = new HBox(10);
@@ -610,60 +797,97 @@ public class ApplicationView extends VBox {
     }
 
     private Node buildApiTab() {
-        VBox content = new VBox(20);
-        content.setPadding(new Insets(25));
+        VBox content = new VBox(16);
+        content.setPadding(new Insets(20));
+
+        boolean apiEnabled = Boolean.parseBoolean(readGlobalParameter("API_ENABLED", "false"));
+
+        HBox apiHeader = new HBox(10);
+        apiHeader.setAlignment(Pos.CENTER_LEFT);
+        VBox apiTitleBox = new VBox(2);
+        Label apiTitle = new Label("Web API REST & Integrações", IconUtils.icon(Feather.SHARE_2, 16));
+        apiTitle.getStyleClass().add("h4");
+        Label apiSubtitle = new Label("Configure o endpoint local e a chave de autenticação para integrações externas com o Kubata.");
+        apiSubtitle.getStyleClass().add("text-muted");
+        apiSubtitle.setWrapText(true);
+        apiTitleBox.getChildren().addAll(apiTitle, apiSubtitle);
+
+        Pane apiSpacer = new Pane();
+        HBox.setHgrow(apiSpacer, Priority.ALWAYS);
+
+        Label apiBadge = new Label(apiEnabled ? "ACTIVA" : "DESACTIVADA");
+        apiBadge.getStyleClass().addAll("kubata-license-badge", apiEnabled ? "kubata-license-badge-success" : "kubata-license-badge-neutral");
+        apiHeader.getChildren().addAll(apiTitleBox, apiSpacer, apiBadge);
 
         GridPane grid = new GridPane();
         grid.setHgap(20);
-        grid.setVgap(15);
+        grid.setVgap(14);
         grid.getStyleClass().add("card");
         grid.setPadding(new Insets(20));
 
         CheckBox chkApiEnabled = new CheckBox("Activar Web API (REST)");
-        chkApiEnabled.setSelected(Boolean.parseBoolean(readGlobalParameter("API_ENABLED", "false")));
-        
+        chkApiEnabled.setSelected(apiEnabled);
+        chkApiEnabled.selectedProperty().addListener((obs, old, sel) -> {
+            apiBadge.setText(sel ? "ACTIVA" : "DESACTIVADA");
+            apiBadge.getStyleClass().removeAll("kubata-license-badge-success", "kubata-license-badge-neutral");
+            apiBadge.getStyleClass().add(sel ? "kubata-license-badge-success" : "kubata-license-badge-neutral");
+        });
+
         TextField txtPort = new TextField(readGlobalParameter("API_PORT", "8080"));
-        txtPort.setPrefWidth(100);
-        
+        txtPort.setPrefWidth(110);
+
         TextField txtEndpoint = new TextField("/api/v1/kubata");
         txtEndpoint.setEditable(false);
         txtEndpoint.getStyleClass().add("text-muted");
 
-        grid.add(new Label("Configurações de Conetividade Externa (ECHO v10 Style)"), 0, 0, 2, 1);
+        grid.add(new Label("Conectividade Externa (Kubata REST API)"), 0, 0, 2, 1);
         grid.add(new Separator(), 0, 1, 2, 1);
-        grid.add(chkApiEnabled, 0, 2);
+        grid.add(chkApiEnabled, 0, 2, 2, 1);
         grid.add(new Label("Porta do Serviço:"), 0, 3);
         grid.add(txtPort, 1, 3);
         grid.add(new Label("Endpoint Base:"), 0, 4);
         grid.add(txtEndpoint, 1, 4);
-        
+
         // Segurança da API
-        VBox securityBox = new VBox(15);
+        VBox securityBox = new VBox(12);
         securityBox.getStyleClass().add("card");
         securityBox.setPadding(new Insets(20));
-        
+
         Label lblSec = new Label("Segurança e Autenticação", IconUtils.icon(Feather.SHIELD, 14));
         lblSec.getStyleClass().add("h4");
-        
+
         TextField txtApiKey = new TextField(readGlobalParameter("API_KEY", "Não configurada"));
         txtApiKey.setEditable(false);
         txtApiKey.setStyle("-fx-font-family: 'Consolas';");
-        
+        HBox.setHgrow(txtApiKey, Priority.ALWAYS);
+
+        Button btnCopyKey = new Button("Copiar", IconUtils.icon(Feather.COPY, 12));
+        btnCopyKey.getStyleClass().add("button-outlined");
+        btnCopyKey.setOnAction(e -> copiarParaClipboard(txtApiKey.getText(), "API Key copiada para a área de transferência."));
+
         Button btnRegen = new Button("Regenerar API Key", IconUtils.icon(Feather.REFRESH_CW, 12));
         btnRegen.getStyleClass().add("button-outlined");
         btnRegen.setOnAction(e -> {
             txtApiKey.setText(generateApiKey());
-            notificationService.showInfo("API Key Regenerada", "Lembre-se de atualizar os seus clientes externos.");
+            notificationService.showInfo("API Key Regenerada", "Guarde as alterações e actualize os clientes externos.");
         });
-        
-        securityBox.getChildren().addAll(lblSec, new Label("Chave de Acesso Principal:"), new HBox(10, txtApiKey, btnRegen));
 
-        Button btnSaveApi = new Button("Guardar & Reiniciar API", IconUtils.icon(Feather.SAVE, 14));
+        securityBox.getChildren().addAll(
+                lblSec,
+                new Label("Chave de Acesso Principal:"),
+                new HBox(8, txtApiKey, btnCopyKey, btnRegen)
+        );
+
+        Button btnSaveApi = new Button("Guardar Configuração API", IconUtils.icon(Feather.SAVE, 14));
         btnSaveApi.getStyleClass().add("button-primary");
         btnSaveApi.setOnAction(e -> saveApiConfig(chkApiEnabled.isSelected(), txtPort.getText(), txtApiKey.getText()));
-        
-        content.getChildren().addAll(grid, securityBox, btnSaveApi);
-        return content;
+
+        content.getChildren().addAll(apiHeader, grid, securityBox, btnSaveApi);
+
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setStyle("-fx-background-color: transparent;");
+        return scroll;
     }
 
     private void saveApiConfig(boolean enabled, String port, String apiKey) {
@@ -699,22 +923,280 @@ public class ApplicationView extends VBox {
 
     private Node buildLicenseTab() {
         VBox content = new VBox(16);
-        content.setPadding(new Insets(24));
-        Label hint = new Label("Resumo local: use o separador «Licenciamento» no ribbon (Segurança) para validade por módulo, alertas e edição de chaves.");
-        hint.setWrapText(true);
-        hint.getStyleClass().add("text-muted");
-        VBox card = new VBox(12);
-        card.getStyleClass().add("card");
-        card.setPadding(new Insets(20));
-        card.setMaxWidth(560);
-        card.getChildren().addAll(
-                new Label("Política de licenciamento", IconUtils.icon(Feather.SHIELD, 18)),
-                new Separator(),
-                hint,
-                new Label("Os detalhes por módulo (adm_modulo_sistema) são geridos na vista dedicada para manter paridade com o BSS Primavera e alertas de expiração.")
+        content.setPadding(new Insets(20));
+
+        // Banner da edição activa
+        licBannerBox = new HBox(12);
+        licBannerBox.setAlignment(Pos.CENTER_LEFT);
+        licBannerBox.setPadding(new Insets(14, 18, 14, 18));
+        licBannerBox.setStyle("-fx-background-color: #F4F9F6; -fx-background-radius: 6; -fx-border-color: #CBE2D3; -fx-border-radius: 6; -fx-border-width: 1;");
+
+        Label bannerIcon = new Label("", IconUtils.icon(Feather.AWARD, 22));
+        bannerIcon.setStyle("-fx-text-fill: -kubata-green-dark;");
+
+        VBox bannerText = new VBox(3);
+        licEditionTitle = new Label("A carregar edição...");
+        licEditionTitle.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
+        licClockWarning = new Label("");
+        licClockWarning.setStyle("-fx-text-fill: #B45309; -fx-font-size: 12px;");
+        licClockWarning.setVisible(false);
+        licClockWarning.setManaged(false);
+        bannerText.getChildren().addAll(licEditionTitle, licClockWarning);
+
+        Pane bannerSpacer = new Pane();
+        HBox.setHgrow(bannerSpacer, Priority.ALWAYS);
+
+        licStateBadge = new Label("—");
+        licStateBadge.getStyleClass().addAll("kubata-license-badge", "kubata-license-badge-neutral");
+
+        Button btnImportLic = new Button("Carregar .lic (KB2)", IconUtils.icon(Feather.UPLOAD, 13));
+        btnImportLic.getStyleClass().add("button-primary");
+        btnImportLic.setOnAction(e -> importLicenseFileFromAppView());
+
+        Button btnSyncLic = new Button("Sincronizar módulos", IconUtils.icon(Feather.REFRESH_CCW, 13));
+        btnSyncLic.getStyleClass().add("button-outlined");
+        btnSyncLic.setOnAction(e -> sincronizarModulosComEdicao());
+
+        licBannerBox.getChildren().addAll(bannerIcon, bannerText, bannerSpacer, licStateBadge, btnImportLic, btnSyncLic);
+
+        // Cartões de detalhe
+        licTitularValue = createValueLabel("—");
+        licValidadeValue = createValueLabel("—");
+        licFormatoValue = createValueLabel("—");
+        licFingerprintValue = createValueLabel("—");
+        licFingerprintValue.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 13px; -fx-font-weight: bold;");
+
+        Button btnCopyFp = new Button("", IconUtils.icon(Feather.COPY, 12));
+        btnCopyFp.setTooltip(new Tooltip("Copiar fingerprint da máquina"));
+        btnCopyFp.getStyleClass().add("button-outlined");
+        btnCopyFp.setOnAction(e -> copiarParaClipboard(licFingerprintValue.getText(), "Fingerprint copiado."));
+
+        HBox fpBox = new HBox(8, licFingerprintValue, btnCopyFp);
+        fpBox.setAlignment(Pos.CENTER_LEFT);
+        VBox fpCard = new VBox(5, createCardLabel("Fingerprint da Máquina", Feather.CPU), fpBox);
+        fpCard.getStyleClass().add("card");
+        fpCard.setPadding(new Insets(14));
+        HBox.setHgrow(fpCard, Priority.ALWAYS);
+
+        HBox infoRow = new HBox(12,
+                createStatCard("Titular", licTitularValue, Feather.USER),
+                createStatCard("Validade", licValidadeValue, Feather.CALENDAR),
+                createStatCard("Formato", licFormatoValue, Feather.SHIELD),
+                fpCard
         );
-        content.getChildren().add(card);
-        return content;
+        infoRow.getChildren().forEach(n -> HBox.setHgrow(n, Priority.ALWAYS));
+
+        // Limites comerciais com barras de progresso
+        VBox limitsCard = new VBox(12);
+        limitsCard.getStyleClass().add("card");
+        limitsCard.setPadding(new Insets(16));
+        Label limitsTitle = new Label("Limites Comerciais da Licença", IconUtils.icon(Feather.SLIDERS, 14));
+        limitsTitle.getStyleClass().add("h4");
+
+        licEmpresasLabel = new Label("Empresas: —");
+        licEmpresasBar = new ProgressBar(0);
+        licEmpresasBar.setMaxWidth(Double.MAX_VALUE);
+        VBox empBox = new VBox(4, licEmpresasLabel, licEmpresasBar);
+        HBox.setHgrow(empBox, Priority.ALWAYS);
+
+        licUsersLabel = new Label("Utilizadores: —");
+        licUsersBar = new ProgressBar(0);
+        licUsersBar.setMaxWidth(Double.MAX_VALUE);
+        VBox usrBox = new VBox(4, licUsersLabel, licUsersBar);
+        HBox.setHgrow(usrBox, Priority.ALWAYS);
+
+        HBox barsRow = new HBox(20, empBox, usrBox);
+        limitsCard.getChildren().addAll(limitsTitle, new Separator(), barsRow);
+
+        // Matriz de módulos da edição
+        VBox matrixCard = new VBox(12);
+        matrixCard.getStyleClass().add("card");
+        matrixCard.setPadding(new Insets(16));
+        Label matrixTitle = new Label("Módulos da Edição Activa", IconUtils.icon(Feather.LAYERS, 14));
+        matrixTitle.getStyleClass().add("h4");
+        Label matrixHint = new Label("Estado em tempo real de cada módulo do ecossistema Kubata consoante a licença activa (emitida pelo Kubata Licença).");
+        matrixHint.getStyleClass().add("text-muted");
+        matrixHint.setWrapText(true);
+
+        licModulesFlow = new FlowPane(10, 10);
+        matrixCard.getChildren().addAll(matrixTitle, matrixHint, new Separator(), licModulesFlow);
+
+        content.getChildren().addAll(licBannerBox, infoRow, limitsCard, matrixCard);
+
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setStyle("-fx-background-color: transparent;");
+        return scroll;
+    }
+
+    private Label createCardLabel(String title, Feather icon) {
+        Label label = new Label(title, IconUtils.icon(icon, 12));
+        label.getStyleClass().add("text-muted");
+        return label;
+    }
+
+    private void importLicenseFileFromAppView() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Carregar ficheiro de licença (.lic) emitido pelo Kubata Licença");
+        chooser.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("Ficheiro de licença (*.lic)", "*.lic"),
+                new FileChooser.ExtensionFilter("Todos os ficheiros (*.*)", "*.*")
+        );
+        File file = chooser.showOpenDialog(getScene() != null ? getScene().getWindow() : null);
+        if (file == null) {
+            return;
+        }
+        try {
+            String chave = Files.readString(file.toPath(), StandardCharsets.UTF_8).trim();
+            LicencaChaveV2.ResultadoValidacao res = licencaEdicaoService.validarChaveDetalhada(chave, LocalDate.now());
+            if (!res.valida() || res.payload() == null) {
+                modalManager.alert("Licença inválida",
+                        res.motivo() == null ? "A chave do ficheiro é inválida ou expirou." : res.motivo(),
+                        "warning", null);
+                return;
+            }
+            LicencaChaveV2.LicencaPayload p = res.payload();
+            List<String> mods = (p.modulos() == null || p.modulos().isEmpty())
+                    ? LicencaEdicaoService.modulosPadraoDaEdicao(p.edicao())
+                    : p.modulos();
+            String msg = "Edição: " + LicencaEdicaoService.nomeAmigavelEdicao(p.edicao())
+                    + "\nTitular: " + (isBlank(p.titular()) ? "—" : p.titular())
+                    + "\nValidade: " + (p.validade() == null ? "Perpétua" : p.validade().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+                    + "\nMódulos: " + String.join(", ", mods)
+                    + "\n\nActivar esta licença e sincronizar os módulos agora?";
+            modalManager.showConfirm("Activar licença (" + res.formato() + ")", msg, () ->
+                    persistenceService.executeAsync(
+                            () -> licencaEdicaoService.ativarComChave(chave, LocalDate.now()),
+                            "APP_LICENCA_IMPORT",
+                            "LICENCAS",
+                            "Activação de licença via Gestão da Aplicação (" + p.edicao() + ")",
+                            () -> Platform.runLater(() -> {
+                                refreshAll();
+                                notificationService.showSuccess(
+                                        "Licença activada",
+                                        LicencaEdicaoService.nomeAmigavelEdicao(p.edicao())
+                                                + " activada. Os módulos foram actualizados."
+                                );
+                            })
+                    )
+            );
+        } catch (Exception ex) {
+            modalManager.alert("Erro ao ler ficheiro", ex.getMessage(), "warning", null);
+        }
+    }
+
+    private void copiarParaClipboard(String texto, String msgOk) {
+        if (isBlank(texto) || "—".equals(texto.trim())) {
+            return;
+        }
+        ClipboardContent cc = new ClipboardContent();
+        cc.putString(texto.trim());
+        Clipboard.getSystemClipboard().setContent(cc);
+        notificationService.showSuccess("Copiado", msgOk);
+    }
+
+    private void refreshLicenseDashboard(LicencaEdicaoService.ResumoEstado resumo,
+                                         LicencaLimitesService.EstadoLimites limites,
+                                         Map<String, Boolean> mapaModulos) {
+        String nomeEdicao = LicencaEdicaoService.nomeAmigavelEdicao(resumo.edicao());
+        String estadoTxt = switch (resumo.estado()) {
+            case VALIDA -> "VÁLIDA";
+            case A_EXPIRAR -> "A EXPIRAR (" + resumo.diasRestantes() + "D)";
+            case EXPIRADA -> "EXPIRADA";
+            case INVALIDA -> "INVÁLIDA";
+            case SEM_LICENCA -> "SEM LICENÇA";
+            default -> resumo.estado().name();
+        };
+        String badgeClass = switch (resumo.estado()) {
+            case VALIDA -> "kubata-license-badge-success";
+            case A_EXPIRAR -> "kubata-license-badge-warning";
+            case EXPIRADA, INVALIDA -> "kubata-license-badge-danger";
+            default -> "kubata-license-badge-neutral";
+        };
+        String bannerColors = switch (resumo.estado()) {
+            case VALIDA -> "-fx-background-color: #F1F8F4; -fx-border-color: #B7DEC5;";
+            case A_EXPIRAR -> "-fx-background-color: #FFF9EE; -fx-border-color: #F1D398;";
+            case EXPIRADA, INVALIDA -> "-fx-background-color: #FDF2F2; -fx-border-color: #EBC1C1;";
+            default -> "-fx-background-color: #F5F6F7; -fx-border-color: #D6DBE0;";
+        };
+
+        if (toolbarEditionBadge != null) {
+            toolbarEditionBadge.setText(nomeEdicao);
+            toolbarEditionBadge.getStyleClass().removeAll("kubata-license-badge-success", "kubata-license-badge-warning",
+                    "kubata-license-badge-danger", "kubata-license-badge-neutral");
+            toolbarEditionBadge.getStyleClass().add(resumo.configurada() ? "kubata-license-badge-success" : "kubata-license-badge-neutral");
+        }
+        if (toolbarStateBadge != null) {
+            toolbarStateBadge.setText(estadoTxt);
+            toolbarStateBadge.getStyleClass().removeAll("kubata-license-badge-success", "kubata-license-badge-warning",
+                    "kubata-license-badge-danger", "kubata-license-badge-neutral");
+            toolbarStateBadge.getStyleClass().add(badgeClass);
+        }
+
+        if (licBannerBox != null) {
+            licBannerBox.setStyle(bannerColors + " -fx-background-radius: 6; -fx-border-radius: 6; -fx-border-width: 1;");
+        }
+        if (licEditionTitle != null) {
+            licEditionTitle.setText(nomeEdicao);
+        }
+        if (licStateBadge != null) {
+            licStateBadge.setText(estadoTxt);
+            licStateBadge.getStyleClass().removeAll("kubata-license-badge-success", "kubata-license-badge-warning",
+                    "kubata-license-badge-danger", "kubata-license-badge-neutral");
+            licStateBadge.getStyleClass().add(badgeClass);
+        }
+        if (licClockWarning != null) {
+            boolean showWarn = !limites.relogioValido();
+            licClockWarning.setText(showWarn ? "⚠ " + limites.mensagemRelogio() : "");
+            licClockWarning.setVisible(showWarn);
+            licClockWarning.setManaged(showWarn);
+        }
+        if (licTitularValue != null) {
+            licTitularValue.setText(isBlank(resumo.titular()) ? "—" : resumo.titular());
+        }
+        if (licValidadeValue != null) {
+            licValidadeValue.setText(resumo.validade() == null
+                    ? (resumo.configurada() ? "Perpétua" : "—")
+                    : resumo.validade().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        }
+        if (licFormatoValue != null) {
+            licFormatoValue.setText(isBlank(resumo.formato()) ? "—" : resumo.formato());
+        }
+        if (licFingerprintValue != null) {
+            licFingerprintValue.setText(isBlank(resumo.fingerprintLocal()) ? "—" : resumo.fingerprintLocal());
+        }
+
+        if (licEmpresasLabel != null && licEmpresasBar != null) {
+            String maxE = limites.limiteEmpresas() == null ? "Ilimitadas" : String.valueOf(limites.limiteEmpresas());
+            licEmpresasLabel.setText("Empresas: " + limites.empresasAtuais() + " / " + maxE);
+            licEmpresasBar.setProgress(limites.limiteEmpresas() == null || limites.limiteEmpresas() <= 0
+                    ? 0.0
+                    : Math.min(1.0, (double) limites.empresasAtuais() / limites.limiteEmpresas()));
+        }
+        if (licUsersLabel != null && licUsersBar != null) {
+            String maxU = limites.limiteUtilizadores() == null ? "Ilimitados" : String.valueOf(limites.limiteUtilizadores());
+            licUsersLabel.setText("Utilizadores: " + limites.utilizadoresAtuais() + " / " + maxU);
+            licUsersBar.setProgress(limites.limiteUtilizadores() == null || limites.limiteUtilizadores() <= 0
+                    ? 0.0
+                    : Math.min(1.0, (double) limites.utilizadoresAtuais() / limites.limiteUtilizadores()));
+        }
+
+        if (licModulesFlow != null) {
+            licModulesFlow.getChildren().clear();
+            for (LicencaEdicaoService.ModuloEdicaoDef def : LicencaEdicaoService.CATALOGO_MODULOS_EDICAO) {
+                boolean ativo = resumo.configurada() && Boolean.TRUE.equals(mapaModulos.get(def.codigo()));
+                Label chipIcon = new Label("", IconUtils.icon(ativo ? Feather.CHECK_CIRCLE : Feather.LOCK, 12));
+                Label chipText = new Label(def.nome() + " (" + def.codigo() + ")");
+                chipText.setStyle("-fx-font-weight: bold; -fx-font-size: 12px;");
+                HBox chip = new HBox(6, chipIcon, chipText);
+                chip.setAlignment(Pos.CENTER_LEFT);
+                chip.setPadding(new Insets(7, 12, 7, 12));
+                chip.setStyle(ativo
+                        ? "-fx-background-color: #EBF6EF; -fx-border-color: #B7DEC5; -fx-border-radius: 16; -fx-background-radius: 16;"
+                        : "-fx-background-color: #F3F4F6; -fx-border-color: #D1D5DB; -fx-border-radius: 16; -fx-background-radius: 16; -fx-opacity: 0.78;");
+                licModulesFlow.getChildren().add(chip);
+            }
+        }
     }
 
     private VBox createStatCard(String title, Label value, Feather icon) {
@@ -743,11 +1225,39 @@ public class ApplicationView extends VBox {
             List<DatabaseUpdate> migrationRows = loadMigrationHistory();
             List<DatabaseTable> tableRows = loadDatabaseTables();
             DatabaseSummary summary = loadDatabaseSummary();
+            LicencaEdicaoService.ResumoEstado resumoLic = licencaEdicaoService.resumoEstado(LocalDate.now());
+            LicencaLimitesService.EstadoLimites limitesLic = licencaLimitesService.estadoAtual(LocalDate.now());
+            Map<String, Boolean> mapaLic = licencaEdicaoService.mapaModulosDaEdicao(resumoLic.edicao());
 
             Platform.runLater(() -> {
+                modulosNaEdicaoAtiva = mapaLic;
                 modulos.setAll(mods);
+                if (modulesTable != null) {
+                    modulesTable.refresh();
+                }
+                applyModulesFilter();
+
+                if (modKpiTotal != null) {
+                    modKpiTotal.setText(String.valueOf(mods.size()));
+                }
+                if (modKpiEdition != null) {
+                    long inEdition = mods.stream().filter(this::isModuloNaEdicaoAtiva).count();
+                    modKpiEdition.setText(String.valueOf(inEdition));
+                }
+                if (modKpiRuntime != null) {
+                    long inRuntime = mods.stream().filter(m -> moduleRegistry.isModuleRegistered(m.getCodigo())).count();
+                    modKpiRuntime.setText(String.valueOf(inRuntime));
+                }
+                if (modKpiInstalled != null) {
+                    long activeCount = mods.stream()
+                            .filter(m -> m.getEstado() == ModuloSistema.EstadoModulo.ACTIVO)
+                            .count();
+                    modKpiInstalled.setText(String.valueOf(activeCount));
+                }
+
                 updates.setAll(migrationRows);
                 dbTables.setAll(tableRows);
+                refreshLicenseDashboard(resumoLic, limitesLic, mapaLic);
 
                 if (databaseNameValue != null) {
                     databaseNameValue.setText(summary.databaseName());

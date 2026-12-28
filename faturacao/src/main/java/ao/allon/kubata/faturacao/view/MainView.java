@@ -175,7 +175,11 @@ public class MainView extends StackPane {
     private void buildTopArea() {
         topArea.getChildren().clear();
         if (stage != null) {
-            titleBar = new CustomTitleBar(stage, "Kubata Faturação");
+            String edicaoNome = controllerRef != null ? controllerRef.getNomeEdicaoAtiva() : null;
+            String titulo = (edicaoNome == null || edicaoNome.isBlank())
+                    ? "Kubata Faturação"
+                    : "Kubata Faturação — " + edicaoNome;
+            titleBar = new CustomTitleBar(stage, titulo);
             titleBar.setUserName(currentUserName());
             titleBar.setSearchPrompt("Pesquisar páginas e comandos... (Ctrl+K)");
             titleBar.setOnSearchTextChanged(text -> {
@@ -903,6 +907,7 @@ public class MainView extends StackPane {
         AlertUtils.showInfoAlert(
                 "Informações da sessão",
                 "Aplicação: Kubata Faturação\n"
+                        + "Edição: " + (controllerRef != null ? controllerRef.getNomeEdicaoAtiva() : "Não licenciada") + "\n"
                         + "Utilizador: " + (usr == null ? "—" : usr) + "\n"
                         + "Perfil: " + role + "\n"
                         + "Separadores abertos: " + pageTabs.getTabs().size()

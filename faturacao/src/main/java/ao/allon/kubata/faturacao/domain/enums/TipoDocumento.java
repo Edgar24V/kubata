@@ -32,6 +32,56 @@ public enum TipoDocumento {
         return descricao;
     }
 
+    /**
+     * Indica se o documento é fiscal (sujeito a série sequencial, hash encadeado,
+     * assinatura e comunicação SAF-T-AO / AGT).
+     */
+    public boolean isDocumentoFiscal() {
+        return switch (this) {
+            case FATURA, FATURA_RECIBO, VENDA_A_DINHEIRO, NOTA_CREDITO, NOTA_DEBITO, AUTO_FATURA -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Indica se é um documento informativo / de trabalho (sem valor fiscal de fatura).
+     * Conforme normas da AGT, deve exibir a legenda "Este documento não serve de fatura".
+     */
+    public boolean isDocumentoInformativo() {
+        return switch (this) {
+            case ORCAMENTO, PRO_FORMA, ENCOMENDA, DOC_CONFERENCIA -> true;
+            default -> false;
+        };
+    }
+
+    /** Indica se é um documento de transporte / circulação de mercadorias (GT / GR). */
+    public boolean isDocumentoTransporte() {
+        return this == GUIA_TRANSPORTE || this == GUIA_REMESSA;
+    }
+
+    /** Indica se exige referência a um documento fiscal de origem (NC / ND). */
+    public boolean exigeDocumentoOrigem() {
+        return this == NOTA_CREDITO || this == NOTA_DEBITO;
+    }
+
+    /**
+     * Indica se o documento admite emissão posterior de Recibo (RC).
+     * FR e VD são liquidados no acto da emissão, pelo que não geram RC.
+     */
+    public boolean permiteRecibo() {
+        return this == FATURA || this == NOTA_DEBITO;
+    }
+
+    /** Legenda obrigatória da AGT para documentos que não servem de fatura. */
+    public String getLegendaAgt() {
+        return isDocumentoInformativo() ? "Este documento não serve de fatura." : "";
+    }
+
+    /** Indica se o documento pode ser convertido directamente em Fatura (FT) ou Fatura-Recibo (FR). */
+    public boolean podeConverterParaFatura() {
+        return this == ORCAMENTO || this == PRO_FORMA || this == ENCOMENDA || this == GUIA_REMESSA;
+    }
+
     @Override
     public String toString() {
         return descricao;

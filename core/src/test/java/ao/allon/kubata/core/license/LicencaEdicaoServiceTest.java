@@ -205,4 +205,55 @@ class LicencaEdicaoServiceTest {
         assertTrue(resumo.configurada());
         assertNotNull(resumo.fingerprintLocal());
     }
+
+    @Test
+    void sincronizarModulosSistemaAtivaIncluidosEDesativaExcluidos() {
+        ao.allon.kubata.core.repository.ModuloSistemaRepository moduloSistemaRepo =
+                mock(ao.allon.kubata.core.repository.ModuloSistemaRepository.class);
+        service.setModuloSistemaRepository(moduloSistemaRepo);
+
+        LicencaEdicao ativa = new LicencaEdicao();
+        ativa.setEdicao("POS");
+        ativa.setTitular("Mini Mercado");
+        ativa.setValidade(LocalDate.now().plusMonths(6));
+        ativa.setChaveLicenca("KB2.curta.assinatura");
+        ativa.setAtiva(true);
+
+        when(licencaEdicaoRepository.findFirstByAtivaTrueOrderByIdAsc()).thenReturn(Optional.of(ativa));
+        when(moduloAtivoRepository.findByEdicaoOrderByCodigoModuloAsc("POS")).thenReturn(List.of());
+
+        java.util.Map<String, ao.allon.kubata.core.domain.ModuloSistema> db = new java.util.HashMap<>();
+        ao.allon.kubata.core.domain.ModuloSistema rhAntigo = ao.allon.kubata.core.domain.ModuloSistema.builder()
+                .id(7L)
+                .codigo("RH")
+                .nome("Recursos Humanos")
+                .estado(ao.allon.kubata.core.domain.ModuloSistema.EstadoModulo.ACTIVO)
+                .licencaChave("ANTIGA")
+                .build();
+        db.put("RH", rhAntigo);
+
+        when(moduloSistemaRepo.findByCodigoIgnoreCase(anyString()))
+                .thenAnswer(inv -> Optional.ofNullable(db.get(inv.getArgument(0, String.class).toUpperCase())));
+        when(moduloSistemaRepo.findAll()).thenAnswer(inv -> new java.util.ArrayList<>(db.values()));
+        when(moduloSistemaRepo.save(any())).thenAnswer(inv -> {
+            ao.allon.kubata.core.domain.ModuloSistema m = inv.getArgument(0);
+            db.put(m.getCodigo().toUpperCase(), m);
+            return m;
+        });
+
+        int alterados = service.sincronizarModulosSistemaComEdicaoAtiva();
+
+        assertEquals(8, alterados);
+        assertEquals(ao.allon.kubata.core.domain.ModuloSistema.EstadoModulo.ACTIVO, db.get("VENDAS").getEstado());
+        assertEquals(ao.allon.kubata.core.domain.ModuloSistema.EstadoModulo.ACTIVO, db.get("POS").getEstado());
+        assertEquals(ao.allon.kubata.core.domain.ModuloSistema.EstadoModulo.ACTIVO, db.get("STOCK").getEstado());
+        assertEquals("KB2.curta.assinatura", db.get("POS").getLicencaChave());
+        assertNotNull(db.get("POS").getLicencaValidade());
+
+        assertEquals(ao.allon.kubata.core.domain.ModuloSistema.EstadoModulo.INACTIVO, db.get("RH").getEstado());
+        assertNull(db.get("RH").getLicencaChave());
+        assertNull(db.get("RH").getLicencaValidade());
+        assertEquals(ao.allon.kubata.core.domain.ModuloSistema.EstadoModulo.INACTIVO, db.get("FINANCEIRO").getEstado());
+        assertEquals(ao.allon.kubata.core.domain.ModuloSistema.EstadoModulo.INACTIVO, db.get("COMPRAS").getEstado());
+    }
 }

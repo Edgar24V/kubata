@@ -1,4 +1,0 @@
--- V25__Add_Nif_And_Telefone_To_Users.sql
-
-ALTER TABLE users ADD COLUMN IF NOT EXISTS nif VARCHAR(20);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS telefone VARCHAR(20);

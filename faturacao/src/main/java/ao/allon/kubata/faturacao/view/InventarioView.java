@@ -552,6 +552,54 @@ public class InventarioView extends BorderPane {
         tableProdutos.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         tableProdutos.getStyleClass().add(Styles.STRIPED);
         
+        TableColumn<Produto, String> colImagem = new TableColumn<>("Imagem");
+        colImagem.setPrefWidth(64);
+        colImagem.setMinWidth(60);
+        colImagem.setMaxWidth(76);
+        colImagem.setSortable(false);
+        colImagem.setCellValueFactory(cell -> new SimpleStringProperty(
+                cell.getValue() != null ? cell.getValue().getImagemUrl() : null
+        ));
+        colImagem.setCellFactory(col -> new TableCell<>() {
+            private final javafx.scene.image.ImageView imgView = new javafx.scene.image.ImageView();
+            private final StackPane box = new StackPane();
+            {
+                imgView.setFitWidth(36);
+                imgView.setFitHeight(36);
+                imgView.setPreserveRatio(true);
+                imgView.setSmooth(true);
+                box.setMinSize(40, 40);
+                box.setMaxSize(40, 40);
+                box.setStyle("-fx-background-color: #F3F4F6; -fx-border-color: #E2E8F0; -fx-border-radius: 6; -fx-background-radius: 6;");
+                setAlignment(Pos.CENTER);
+            }
+
+            @Override
+            protected void updateItem(String url, boolean empty) {
+                super.updateItem(url, empty);
+                if (empty) {
+                    setGraphic(null);
+                    return;
+                }
+                box.getChildren().clear();
+                if (url != null && !url.isBlank()) {
+                    try {
+                        String raw = url.trim();
+                        String uri = (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file:"))
+                                ? raw
+                                : new java.io.File(raw).toURI().toString();
+                        imgView.setImage(new javafx.scene.image.Image(uri, 36, 36, true, true, true));
+                        box.getChildren().add(imgView);
+                    } catch (Exception ignored) {
+                        box.getChildren().add(IconUtils.icon(Feather.IMAGE, 14));
+                    }
+                } else {
+                    box.getChildren().add(IconUtils.icon(Feather.PACKAGE, 14));
+                }
+                setGraphic(box);
+            }
+        });
+
         TableColumn<Produto, String> colCodigo = new TableColumn<>("Código");
         colCodigo.setCellValueFactory(new PropertyValueFactory<>("codigoBarra"));
         
@@ -697,7 +745,7 @@ public class InventarioView extends BorderPane {
             }
         });
 
-        tableProdutos.getColumns().addAll(colCodigo, colNome, colCat, colStock, colPreco, colCusto, colMargem, colValorStock, colActions);
+        tableProdutos.getColumns().addAll(colImagem, colCodigo, colNome, colCat, colStock, colPreco, colCusto, colMargem, colValorStock, colActions);
         
         VBox tableContainer = new VBox(tableProdutos);
         tableContainer.setPadding(new Insets(0, 15, 15, 15));
@@ -1717,6 +1765,54 @@ public class InventarioView extends BorderPane {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_ALL_COLUMNS);
         table.getStyleClass().add(Styles.STRIPED);
 
+        TableColumn<Produto, String> colImagem = new TableColumn<>("Imagem");
+        colImagem.setPrefWidth(64);
+        colImagem.setMinWidth(60);
+        colImagem.setMaxWidth(76);
+        colImagem.setSortable(false);
+        colImagem.setCellValueFactory(cell -> new SimpleStringProperty(
+                cell.getValue() != null ? cell.getValue().getImagemUrl() : null
+        ));
+        colImagem.setCellFactory(col -> new TableCell<>() {
+            private final javafx.scene.image.ImageView imgView = new javafx.scene.image.ImageView();
+            private final StackPane box = new StackPane();
+            {
+                imgView.setFitWidth(36);
+                imgView.setFitHeight(36);
+                imgView.setPreserveRatio(true);
+                imgView.setSmooth(true);
+                box.setMinSize(40, 40);
+                box.setMaxSize(40, 40);
+                box.setStyle("-fx-background-color: #F3F4F6; -fx-border-color: #E2E8F0; -fx-border-radius: 6; -fx-background-radius: 6;");
+                setAlignment(Pos.CENTER);
+            }
+
+            @Override
+            protected void updateItem(String url, boolean empty) {
+                super.updateItem(url, empty);
+                if (empty) {
+                    setGraphic(null);
+                    return;
+                }
+                box.getChildren().clear();
+                if (url != null && !url.isBlank()) {
+                    try {
+                        String raw = url.trim();
+                        String uri = (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file:"))
+                                ? raw
+                                : new java.io.File(raw).toURI().toString();
+                        imgView.setImage(new javafx.scene.image.Image(uri, 36, 36, true, true, true));
+                        box.getChildren().add(imgView);
+                    } catch (Exception ignored) {
+                        box.getChildren().add(IconUtils.icon(Feather.IMAGE, 14));
+                    }
+                } else {
+                    box.getChildren().add(IconUtils.icon(Feather.PACKAGE, 14));
+                }
+                setGraphic(box);
+            }
+        });
+
         TableColumn<Produto, String> colCodigo = new TableColumn<>("Código");
         colCodigo.setCellValueFactory(new PropertyValueFactory<>("codigoBarra"));
 
@@ -1734,7 +1830,7 @@ public class InventarioView extends BorderPane {
         TableColumn<Produto, Integer> colMin = new TableColumn<>("Min");
         colMin.setCellValueFactory(new PropertyValueFactory<>("stockMinimo"));
 
-        table.getColumns().addAll(colCodigo, colNome, colCategoria, colStock, colMin);
+        table.getColumns().addAll(colImagem, colCodigo, colNome, colCategoria, colStock, colMin);
 
         ObservableList<Produto> baixoEstoque = FXCollections.observableArrayList();
         for (Produto p : produtoData) {

@@ -137,8 +137,16 @@ public class PdvJavaFxApplication extends Application {
         scene.setFill(Color.WHITE);
         PdvThemeManager.applyTheme(scene);
 
+        String edicaoNome = "Não licenciada";
+        try {
+            ModuloLicencaService licencaService = context.getBean(ModuloLicencaService.class);
+            edicaoNome = ao.allon.kubata.core.license.LicencaEdicaoService.nomeAmigavelEdicao(
+                    licencaService.edicaoAtiva().orElse(null));
+        } catch (Exception ignore) {
+            // Não bloquear abertura caso o bean não esteja disponível
+        }
         stage.setScene(scene);
-        stage.setTitle("Kubata PDV — Frente de Loja");
+        stage.setTitle("Kubata PDV — Frente de Loja (" + edicaoNome + ")");
         stage.setMinWidth(800);
         stage.setMinHeight(480);
         stage.centerOnScreen();

@@ -172,7 +172,11 @@ public class MainController extends StackPane {
         Pane statusSpacer = new Pane();
         HBox.setHgrow(statusSpacer, Priority.ALWAYS);
 
-        Label versionLabel = new Label("Kubata RH v1.0.0");
+        String edicaoNome = moduloLicencaService != null
+                ? ao.allon.kubata.core.license.LicencaEdicaoService.nomeAmigavelEdicao(
+                        moduloLicencaService.edicaoAtiva().orElse(null))
+                : "Não licenciada";
+        Label versionLabel = new Label("Kubata RH v1.0.0  ·  " + edicaoNome);
         versionLabel.getStyleClass().add("rh-status-label");
 
         statusBar.getChildren().addAll(statusLabel, statusSpacer, versionLabel);

@@ -74,6 +74,18 @@ public class MainController {
         return moduloLicencaService != null && moduloLicencaService.isAtivo(codigoModulo);
     }
 
+    public String getEdicaoAtiva() {
+        if (moduloLicencaService == null) {
+            return ao.allon.kubata.core.license.LicencaEdicaoService.EDICAO_POR_OMISSAO;
+        }
+        return moduloLicencaService.edicaoAtiva()
+                .orElse(ao.allon.kubata.core.license.LicencaEdicaoService.EDICAO_POR_OMISSAO);
+    }
+
+    public String getNomeEdicaoAtiva() {
+        return ao.allon.kubata.core.license.LicencaEdicaoService.nomeAmigavelEdicao(getEdicaoAtiva());
+    }
+
 
     private final ClienteService clienteService;
     private final FaturaService faturaService;

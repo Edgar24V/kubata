@@ -69,6 +69,10 @@ public class ProdutoFormView extends BorderPane {
     // ── Preços & Impostos ────────────────────────────────────────────────────
     private final TextField txtPreco = new TextField();
     private final TextField txtCusto = new TextField();
+    private final TextField txtMargem = new TextField();
+    private final Label lblLucroPreview = new Label("Lucro: —");
+    private final Label lblPrecoIvaPreview = new Label("Preço c/ IVA: —");
+    private boolean updatingPricing = false;
     private final ComboBox<Imposto> cbImposto = new ComboBox<>();
     private final SearchableComboBox<Fornecedor> cbFornecedor = new SearchableComboBox<>();
 
@@ -249,7 +253,59 @@ public class ProdutoFormView extends BorderPane {
         applyTextLimit(txtNome, 100);
         applyTextLimit(txtMarca, 50);
         applyTextLimit(txtImagemUrl, 512);
-        txtImagemUrl.setPromptText("https://.../imagem.png");
+        txtImagemUrl.setPromptText("URL (https://...) ou ficheiro local (file:/...)");
+
+        javafx.scene.image.ImageView imgPreview = new javafx.scene.image.ImageView();
+        imgPreview.setFitWidth(44);
+        imgPreview.setFitHeight(44);
+        imgPreview.setPreserveRatio(true);
+
+        StackPane imgPreviewBox = new StackPane(imgPreview);
+        imgPreviewBox.setMinSize(48, 48);
+        imgPreviewBox.setMaxSize(48, 48);
+        imgPreviewBox.setStyle("-fx-background-color: #F3F4F6; -fx-border-color: #D1D5DB; -fx-border-radius: 6; -fx-background-radius: 6;");
+
+        Runnable atualizarPreview = () -> {
+            String raw = txtImagemUrl.getText() == null ? "" : txtImagemUrl.getText().trim();
+            if (raw.isBlank()) {
+                imgPreview.setImage(null);
+                return;
+            }
+            try {
+                String uri = (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file:"))
+                        ? raw
+                        : new java.io.File(raw).toURI().toString();
+                imgPreview.setImage(new javafx.scene.image.Image(uri, 44, 44, true, true, true));
+            } catch (Exception ignored) {
+                imgPreview.setImage(null);
+            }
+        };
+        txtImagemUrl.textProperty().addListener((obs, ov, nv) -> atualizarPreview.run());
+        atualizarPreview.run();
+
+        Button btnEscolherImagem = new Button("Ficheiro...", new FontIcon(Feather.FOLDER));
+        btnEscolherImagem.getStyleClass().add(Styles.BUTTON_OUTLINED);
+        btnEscolherImagem.setOnAction(e -> {
+            javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+            fc.setTitle("Selecionar imagem do produto");
+            fc.getExtensionFilters().addAll(
+                    new javafx.stage.FileChooser.ExtensionFilter("Imagens", "*.png", "*.jpg", "*.jpeg", "*.webp", "*.gif"),
+                    new javafx.stage.FileChooser.ExtensionFilter("Todos os ficheiros", "*.*")
+            );
+            java.io.File file = fc.showOpenDialog(getScene() != null ? getScene().getWindow() : null);
+            if (file != null) {
+                txtImagemUrl.setText(file.toURI().toString());
+            }
+        });
+
+        Button btnLimparImagem = new Button("", new FontIcon(Feather.X));
+        btnLimparImagem.setTooltip(new Tooltip("Remover imagem"));
+        btnLimparImagem.getStyleClass().add(Styles.BUTTON_OUTLINED);
+        btnLimparImagem.setOnAction(e -> txtImagemUrl.clear());
+
+        HBox.setHgrow(txtImagemUrl, Priority.ALWAYS);
+        HBox imagemRow = new HBox(8, imgPreviewBox, txtImagemUrl, btnEscolherImagem, btnLimparImagem);
+        imagemRow.setAlignment(Pos.CENTER_LEFT);
 
         int r = 0;
         Label lblNome = formLabel("Nome *", Feather.TAG);
@@ -260,9 +316,9 @@ public class ProdutoFormView extends BorderPane {
         g.addRow(r++, formLabel("Categoria", Feather.FOLDER), cbCategoria,
                       formLabel("Marca", Feather.AWARD),      txtMarca);
 
-        Label lblImagem = formLabel("Imagem (URL)", Feather.IMAGE);
+        Label lblImagem = formLabel("Imagem", Feather.IMAGE);
         g.add(lblImagem, 0, r);
-        span(txtImagemUrl, g, r, 1, 3);
+        g.add(imagemRow, 1, r, 3, 1);
         r++;
 
         g.addRow(r++, formLabel("Unidade *", Feather.BOX),    cbUnidade,
@@ -326,13 +382,27 @@ public class ProdutoFormView extends BorderPane {
 
         txtPreco.setPromptText("0.00 AOA");
         txtCusto.setPromptText("0.00 AOA");
+        txtMargem.setPromptText("0.0 %");
+
+        lblLucroPreview.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #217346;");
+        lblPrecoIvaPreview.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #1E40AF;");
+
+        HBox summaryBox = new HBox(18, lblLucroPreview, lblPrecoIvaPreview);
+        summaryBox.setAlignment(Pos.CENTER_LEFT);
+        summaryBox.setPadding(new Insets(8, 12, 8, 12));
+        summaryBox.setStyle("-fx-background-color: #F4F9F6; -fx-border-color: #CBE2D3; -fx-border-radius: 6; -fx-background-radius: 6;");
 
         int r = 0;
-        g.addRow(r++, formLabel("Preço Venda *", Feather.DOLLAR_SIGN), txtPreco,
-                      formLabel("Custo", Feather.SHOPPING_BAG),        txtCusto);
+        g.addRow(r++, formLabel("Custo (Compra)", Feather.SHOPPING_BAG), txtCusto,
+                      formLabel("Margem (%)", Feather.TRENDING_UP),      txtMargem);
 
-        g.addRow(r++, formLabel("Imposto (IVA) *", Feather.PERCENT),   cbImposto,
-                      formLabel("Fornecedor", Feather.TRUCK),          cbFornecedor);
+        g.addRow(r++, formLabel("Preço Venda *", Feather.DOLLAR_SIGN), txtPreco,
+                      formLabel("Imposto (IVA) *", Feather.PERCENT),   cbImposto);
+
+        g.addRow(r++, formLabel("Fornecedor", Feather.TRUCK), cbFornecedor,
+                      new Label(), new Label());
+
+        g.add(summaryBox, 0, r, 4, 1);
 
         return g;
     }
@@ -380,6 +450,92 @@ public class ProdutoFormView extends BorderPane {
                 txtStockAtual.setPromptText("Stock Inicial");
             }
         });
+
+        // Cálculo bidireccional automático: Custo ↔ Margem % ↔ Preço de Venda + Preço c/ IVA
+        txtCusto.textProperty().addListener((obs, ov, nv) -> recalcularMargemESumo());
+        txtPreco.textProperty().addListener((obs, ov, nv) -> recalcularMargemESumo());
+        txtMargem.textProperty().addListener((obs, ov, nv) -> recalcularPrecoAPartirDaMargem());
+        cbImposto.valueProperty().addListener((obs, ov, nv) -> atualizarResumoPreco());
+    }
+
+    private BigDecimal parseDecimalSilencioso(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(raw.trim().replace(",", "."));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private void recalcularMargemESumo() {
+        if (updatingPricing) {
+            return;
+        }
+        updatingPricing = true;
+        try {
+            BigDecimal custo = parseDecimalSilencioso(txtCusto.getText());
+            BigDecimal preco = parseDecimalSilencioso(txtPreco.getText());
+            if (custo != null && preco != null && custo.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal margem = preco.subtract(custo)
+                        .multiply(new BigDecimal("100"))
+                        .divide(custo, 2, RoundingMode.HALF_UP);
+                txtMargem.setText(margem.stripTrailingZeros().toPlainString());
+            } else if (custo == null || custo.compareTo(BigDecimal.ZERO) <= 0) {
+                txtMargem.clear();
+            }
+            atualizarResumoPreco();
+        } finally {
+            updatingPricing = false;
+        }
+    }
+
+    private void recalcularPrecoAPartirDaMargem() {
+        if (updatingPricing) {
+            return;
+        }
+        updatingPricing = true;
+        try {
+            BigDecimal custo = parseDecimalSilencioso(txtCusto.getText());
+            BigDecimal margem = parseDecimalSilencioso(txtMargem.getText());
+            if (custo != null && margem != null && custo.compareTo(BigDecimal.ZERO) > 0) {
+                BigDecimal preco = custo.multiply(
+                        BigDecimal.ONE.add(margem.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP))
+                ).setScale(2, RoundingMode.HALF_UP);
+                txtPreco.setText(preco.toPlainString());
+            }
+            atualizarResumoPreco();
+        } finally {
+            updatingPricing = false;
+        }
+    }
+
+    private void atualizarResumoPreco() {
+        BigDecimal custo = parseDecimalSilencioso(txtCusto.getText());
+        BigDecimal preco = parseDecimalSilencioso(txtPreco.getText());
+        if (preco != null) {
+            if (custo != null) {
+                BigDecimal lucro = preco.subtract(custo).setScale(2, RoundingMode.HALF_UP);
+                lblLucroPreview.setText("Lucro unit.: " + ao.allon.kubata.faturacao.util.Money.formatAOA(lucro));
+                lblLucroPreview.setStyle(lucro.compareTo(BigDecimal.ZERO) >= 0
+                        ? "-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #217346;"
+                        : "-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #C62828;");
+            } else {
+                lblLucroPreview.setText("Lucro unit.: —");
+            }
+            BigDecimal taxa = cbImposto.getValue() != null && cbImposto.getValue().getPercentual() != null
+                    ? cbImposto.getValue().getPercentual()
+                    : BigDecimal.ZERO;
+            BigDecimal precoComIva = preco.multiply(
+                    BigDecimal.ONE.add(taxa.divide(new BigDecimal("100"), 6, RoundingMode.HALF_UP))
+            ).setScale(2, RoundingMode.HALF_UP);
+            lblPrecoIvaPreview.setText("Preço c/ IVA (" + taxa.stripTrailingZeros().toPlainString() + "%): "
+                    + ao.allon.kubata.faturacao.util.Money.formatAOA(precoComIva));
+        } else {
+            lblLucroPreview.setText("Lucro unit.: —");
+            lblPrecoIvaPreview.setText("Preço c/ IVA: —");
+        }
     }
 
     private void configureValidation() {
@@ -447,6 +603,7 @@ public class ProdutoFormView extends BorderPane {
         txtPreco.setText(original.getPrecoUnitario() != null ? original.getPrecoUnitario().toString() : "");
         txtCusto.setText(original.getPrecoCompra() != null ? original.getPrecoCompra().toString() : "");
         cbImposto.setValue(original.getImposto());
+        recalcularMargemESumo();
     }
 
     private void handleSave() {

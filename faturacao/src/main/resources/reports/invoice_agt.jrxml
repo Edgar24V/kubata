@@ -133,33 +133,41 @@
     </title>
     
     <columnHeader>
-        <band height="20" splitType="Stretch">
+        <band height="24" splitType="Stretch">
+            <rectangle>
+                <reportElement x="0" y="0" width="555" height="24" backcolor="#0A6B4A" mode="Opaque" uuid="a1111111-2222-3333-4444-555555555555"/>
+                <graphicElement>
+                    <pen lineWidth="0.0"/>
+                </graphicElement>
+            </rectangle>
             <staticText>
-                <reportElement style="Column header" x="0" y="0" width="80" height="20" uuid="ccbb09a5-df48-43a7-b19c-158af5047c5a"/>
+                <reportElement style="Column header" x="4" y="0" width="76" height="24" uuid="ccbb09a5-df48-43a7-b19c-158af5047c5a"/>
+                <textElement verticalAlignment="Middle"/>
                 <text><![CDATA[Código]]></text>
             </staticText>
             <staticText>
-                <reportElement style="Column header" x="80" y="0" width="200" height="20" uuid="075caaf9-00ad-4000-9e85-81d3632a2714"/>
+                <reportElement style="Column header" x="80" y="0" width="200" height="24" uuid="075caaf9-00ad-4000-9e85-81d3632a2714"/>
+                <textElement verticalAlignment="Middle"/>
                 <text><![CDATA[Descrição]]></text>
             </staticText>
             <staticText>
-                <reportElement style="Column header" x="280" y="0" width="60" height="20" uuid="297c08dd-a433-4aae-8f90-b62f60d75450"/>
-                <textElement textAlignment="Right"/>
+                <reportElement style="Column header" x="280" y="0" width="60" height="24" uuid="297c08dd-a433-4aae-8f90-b62f60d75450"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle"/>
                 <text><![CDATA[Qtd]]></text>
             </staticText>
             <staticText>
-                <reportElement style="Column header" x="340" y="0" width="80" height="20" uuid="b586a98b-1561-466a-a195-d26008698447"/>
-                <textElement textAlignment="Right"/>
+                <reportElement style="Column header" x="340" y="0" width="80" height="24" uuid="b586a98b-1561-466a-a195-d26008698447"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle"/>
                 <text><![CDATA[Preço Unit.]]></text>
             </staticText>
              <staticText>
-                <reportElement style="Column header" x="420" y="0" width="50" height="20" uuid="11d02ded-5d47-4dc0-889d-2c9aea57a0a2"/>
-                <textElement textAlignment="Right"/>
+                <reportElement style="Column header" x="420" y="0" width="50" height="24" uuid="11d02ded-5d47-4dc0-889d-2c9aea57a0a2"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle"/>
                 <text><![CDATA[Taxa]]></text>
             </staticText>
             <staticText>
-                <reportElement style="Column header" x="470" y="0" width="85" height="20" uuid="76ebd2cb-436f-40ac-9bc7-d1f8aa053bb6"/>
-                <textElement textAlignment="Right"/>
+                <reportElement style="Column header" x="470" y="0" width="81" height="24" uuid="76ebd2cb-436f-40ac-9bc7-d1f8aa053bb6"/>
+                <textElement textAlignment="Right" verticalAlignment="Middle"/>
                 <text><![CDATA[Total]]></text>
             </staticText>
         </band>

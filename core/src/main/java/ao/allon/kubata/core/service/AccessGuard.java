@@ -86,6 +86,13 @@ public class AccessGuard {
             return false;
         }
         if (user.isSuperadmin() || user.getRole() == Role.ADMIN) {
+            // Na edição Kubata POS, a operação de CAIXA/PDV é autorizada pelo módulo POS
+            // mesmo quando o módulo FINANCEIRO completo não está licenciado.
+            String modKey = modulo == null ? "" : modulo.trim().toUpperCase(java.util.Locale.ROOT);
+            if (("CAIXA".equals(modKey) || "PDV".equals(modKey) || modKey.startsWith("PDV_"))
+                    && moduleAccessService.isPermissionModuleEnabled("POS")) {
+                return true;
+            }
             return checks.stream().allMatch(check ->
                     moduleAccessService.isPermissionModuleEnabled(check.modulo()));
         }

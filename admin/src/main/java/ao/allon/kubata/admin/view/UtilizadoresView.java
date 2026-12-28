@@ -12,6 +12,8 @@ import ao.allon.kubata.core.domain.TipoConta;
 import ao.allon.kubata.core.domain.UserDevice;
 import ao.allon.kubata.core.domain.UserSession;
 import ao.allon.kubata.core.domain.User;
+import ao.allon.kubata.core.license.LicencaEdicaoService;
+import ao.allon.kubata.core.license.LicencaLimitesService;
 import ao.allon.kubata.core.repository.EmpresaRepository;
 import ao.allon.kubata.core.repository.PerfilAcessoRepository;
 import ao.allon.kubata.core.repository.UserRepository;
@@ -84,6 +86,10 @@ public class UtilizadoresView extends VBox {
     private final UserAdministrationService userAdministrationService;
     private final UserDeviceService userDeviceService;
     private final PerfilSegurancaUtilizadorView perfilSegurancaUtilizadorView;
+    private final LicencaEdicaoService licencaEdicaoService;
+    private final LicencaLimitesService licencaLimitesService;
+
+    private Label licenseQuotaBadge;
 
     private final ObservableList<User> users = FXCollections.observableArrayList();
 
@@ -141,7 +147,9 @@ public class UtilizadoresView extends VBox {
                             ModalManager modalManager,
                             UserAdministrationService userAdministrationService,
                             UserDeviceService userDeviceService,
-                            PerfilSegurancaUtilizadorView perfilSegurancaUtilizadorView) {
+                            PerfilSegurancaUtilizadorView perfilSegurancaUtilizadorView,
+                            LicencaEdicaoService licencaEdicaoService,
+                            LicencaLimitesService licencaLimitesService) {
         this.userRepository = userRepository;
         this.perfilRepository = perfilRepository;
         this.empresaRepository = empresaRepository;
@@ -154,6 +162,8 @@ public class UtilizadoresView extends VBox {
         this.userAdministrationService = userAdministrationService;
         this.userDeviceService = userDeviceService;
         this.perfilSegurancaUtilizadorView = perfilSegurancaUtilizadorView;
+        this.licencaEdicaoService = licencaEdicaoService;
+        this.licencaLimitesService = licencaLimitesService;
 
         buildUI();
     }
@@ -222,7 +232,10 @@ public class UtilizadoresView extends VBox {
         btnRefresh.getStyleClass().add("button-outlined");
         btnRefresh.setOnAction(e -> loadUsers());
 
-        titleLine.getChildren().addAll(spacer, btnRefresh, btnNovo);
+        licenseQuotaBadge = new Label("Edição: —");
+        licenseQuotaBadge.getStyleClass().addAll("kubata-license-badge", "kubata-license-badge-neutral");
+
+        titleLine.getChildren().addAll(spacer, licenseQuotaBadge, btnRefresh, btnNovo);
 
         totalValue = new Label("0");
         activeValue = new Label("0");
@@ -838,6 +851,19 @@ public class UtilizadoresView extends VBox {
 
     public void showUserDialog(User user) {
         boolean isNew = user == null || user.getId() == null;
+
+        if (isNew && !licencaLimitesService.podeCriarUtilizador()) {
+            LicencaLimitesService.EstadoLimites limites = licencaLimitesService.estadoAtual(LocalDate.now());
+            modalManager.alert(
+                    "Limite da licença atingido",
+                    "A edição activa (" + LicencaEdicaoService.nomeAmigavelEdicao(licencaEdicaoService.edicaoAtiva())
+                            + ") atingiu o limite de utilizadores (" + limites.utilizadoresAtuais()
+                            + "/" + limites.limiteUtilizadores() + ").\nActualize a licença para adicionar mais contas.",
+                    "warning",
+                    null
+            );
+            return;
+        }
 
         if (!isNew && user.getId() != null) {
             user = userAdministrationService.carregarParaEdicao(
@@ -3273,7 +3299,31 @@ public class UtilizadoresView extends VBox {
         return card;
     }
 
+    private void updateLicenseQuotaBadge() {
+        if (licenseQuotaBadge == null) {
+            return;
+        }
+        try {
+            String edicao = LicencaEdicaoService.nomeAmigavelEdicao(licencaEdicaoService.edicaoAtiva());
+            LicencaLimitesService.EstadoLimites limites = licencaLimitesService.estadoAtual(LocalDate.now());
+            String max = limites.limiteUtilizadores() == null ? "∞" : String.valueOf(limites.limiteUtilizadores());
+            licenseQuotaBadge.setText(edicao + "  ·  " + limites.utilizadoresAtuais() + "/" + max + " utilizadores");
+            licenseQuotaBadge.getStyleClass().removeAll(
+                    "kubata-license-badge-success", "kubata-license-badge-warning",
+                    "kubata-license-badge-danger", "kubata-license-badge-neutral");
+            licenseQuotaBadge.getStyleClass().add(
+                    limites.podeCriarUtilizador()
+                            ? "kubata-license-badge-success"
+                            : "kubata-license-badge-danger"
+            );
+        } catch (Exception ignored) {
+            licenseQuotaBadge.setText("Edição: —");
+        }
+    }
+
     private void refreshActionPermissions() {
+        updateLicenseQuotaBadge();
+
         if (btnNovo != null) {
             btnNovo.setDisable(!can("CRIAR"));
         }

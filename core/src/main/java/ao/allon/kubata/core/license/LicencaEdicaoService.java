@@ -2,8 +2,10 @@ package ao.allon.kubata.core.license;
 
 import ao.allon.kubata.core.domain.LicencaEdicao;
 import ao.allon.kubata.core.domain.ModuloAtivo;
+import ao.allon.kubata.core.domain.ModuloSistema;
 import ao.allon.kubata.core.repository.LicencaEdicaoRepository;
 import ao.allon.kubata.core.repository.ModuloAtivoRepository;
+import ao.allon.kubata.core.repository.ModuloSistemaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
@@ -16,10 +18,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.PublicKey;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Gestão da edição ativa da instalação e da matriz de módulos licenciados.
@@ -37,13 +44,77 @@ public class LicencaEdicaoService {
     public static final String EDICAO_PROFESSIONAL = "PROFESSIONAL";
     public static final String EDICAO_POR_OMISSAO = "NAO_LICENCIADA";
 
+    /** Nome comercial apresentável da edição (Starter / POS / Professional). */
+    public static String nomeAmigavelEdicao(String edicao) {
+        if (edicao == null || edicao.isBlank()) {
+            return "Não licenciada";
+        }
+        return switch (edicao.trim().toUpperCase(Locale.ROOT)) {
+            case EDICAO_STARTER -> "Kubata Starter";
+            case EDICAO_POS -> "Kubata POS";
+            case EDICAO_PROFESSIONAL -> "Kubata Professional";
+            case EDICAO_POR_OMISSAO -> "Não licenciada";
+            default -> "Kubata " + edicao.trim();
+        };
+    }
+
     private final LicencaEdicaoRepository licencaEdicaoRepository;
     private final ModuloAtivoRepository moduloAtivoRepository;
     private final String segredo;
     private final PublicKey chavePublica;
 
     @Autowired(required = false)
+    private ModuloSistemaRepository moduloSistemaRepository;
+
+    /** Permite injetar opcionalmente o repositório de {@code adm_modulo_sistema} (ex.: testes). */
+    public void setModuloSistemaRepository(ModuloSistemaRepository moduloSistemaRepository) {
+        this.moduloSistemaRepository = moduloSistemaRepository;
+    }
+
+    @Autowired(required = false)
     private Environment environment;
+
+    /** Definição canónica dos módulos controlados pelas edições Kubata. */
+    public record ModuloEdicaoDef(String codigo, String nome, String descricao, int ordem) {}
+
+    public static final List<ModuloEdicaoDef> CATALOGO_MODULOS_EDICAO = List.of(
+            new ModuloEdicaoDef("VENDAS", "Vendas & Faturação", "Gestão comercial, clientes, faturas e documentos de venda.", 1),
+            new ModuloEdicaoDef("POS", "POS / Frente de Loja", "Terminal de venda rápida, caixa e operação de balcão.", 2),
+            new ModuloEdicaoDef("STOCK", "Stock & Inventário", "Artigos, categorias, armazéns, lotes e movimentos de stock.", 3),
+            new ModuloEdicaoDef("COMPRAS", "Compras & Fornecedores", "Encomendas, receções e faturas de fornecedores.", 4),
+            new ModuloEdicaoDef("FINANCEIRO", "Financeiro & Tesouraria", "Contas a pagar/receber, tesouraria, bancos e caixa.", 5),
+            new ModuloEdicaoDef("CONTABILIDADE", "Contabilidade Geral", "Plano de contas, diários, lançamentos e balancetes.", 6),
+            new ModuloEdicaoDef("RH", "Recursos Humanos", "Colaboradores, assiduidade, férias e processamento salarial.", 7),
+            new ModuloEdicaoDef("FISCAL", "Fiscal & AGT", "Obrigações fiscais, SAF-T, séries e integração AGT.", 8)
+    );
+
+    /** Módulos incluídos por omissão em cada edição do produto. */
+    public static List<String> modulosPadraoDaEdicao(String edicao) {
+        if (edicao == null || edicao.isBlank()) {
+            return List.of();
+        }
+        return switch (edicao.trim().toUpperCase(Locale.ROOT)) {
+            case EDICAO_STARTER -> List.of("VENDAS", "STOCK");
+            case EDICAO_POS -> List.of("VENDAS", "POS", "STOCK");
+            case EDICAO_PROFESSIONAL -> CATALOGO_MODULOS_EDICAO.stream().map(ModuloEdicaoDef::codigo).toList();
+            default -> List.of();
+        };
+    }
+
+    /** Normaliza aliases legados de códigos de módulo em {@code adm_modulo_sistema}. */
+    public static String normalizarCodigoModulo(String codigo) {
+        if (codigo == null) {
+            return "";
+        }
+        String c = codigo.trim().toUpperCase(Locale.ROOT);
+        return switch (c) {
+            case "BILLING", "FATURACAO", "FATURAÇÃO" -> "VENDAS";
+            case "HR", "RECURSOS_HUMANOS" -> "RH";
+            case "INVENTARIO", "ESTOQUE" -> "STOCK";
+            case "PDV" -> "POS";
+            default -> c;
+        };
+    }
 
     /** Resumo do estado atual do licenciamento da instalação para UI/diagnóstico. */
     public record ResumoEstado(
@@ -163,7 +234,8 @@ public class LicencaEdicaoService {
     }
 
     /**
-     * Define a edição ativa sem chave assinada (uso administrativo interno/local).
+     * Define a edição ativa sem chave assinada (uso administrativo interno/local)
+     * e sincroniza os módulos em {@code adm_modulo_sistema}.
      */
     @Transactional
     public LicencaEdicao definirEdicao(String edicao, String titular, String chave, LocalDate validade) {
@@ -172,7 +244,10 @@ public class LicencaEdicaoService {
                     "A edição não pode ser ativada manualmente em produção. Utilize uma licença KB2 assinada pelo fornecedor."
             );
         }
-        return persistirEdicao(edicao, titular, chave, validade);
+        LicencaEdicao salva = persistirEdicao(edicao, titular, chave, validade);
+        garantirMatrizPadraoSeVazia(salva.getEdicao());
+        sincronizarModulosSistemaComEdicaoAtiva();
+        return salva;
     }
 
     private LicencaEdicao persistirEdicao(String edicao, String titular, String chave, LocalDate validade) {
@@ -225,9 +300,12 @@ public class LicencaEdicaoService {
                 }
             }
             for (String codigo : payload.modulos()) {
-                definirModuloAtivo(salva.getEdicao(), codigo, true);
+                definirModuloAtivoSemSync(salva.getEdicao(), codigo, true);
             }
+        } else {
+            garantirMatrizPadraoSeVazia(salva.getEdicao());
         }
+        sincronizarModulosSistemaComEdicaoAtiva();
         return salva;
     }
 
@@ -256,10 +334,17 @@ public class LicencaEdicaoService {
         return moduloAtivoRepository.findByEdicaoOrderByCodigoModuloAsc(normalizarEdicao(edicao));
     }
 
-    /** Liga/desliga um módulo para uma edição (cria o registo se não existir). */
+    /** Liga/desliga um módulo para uma edição (cria o registo se não existir) e sincroniza {@code adm_modulo_sistema}. */
     @Transactional
     public void definirModuloAtivo(String edicao, String codigoModulo, boolean ativo) {
         String edicaoNormalizada = normalizarEdicao(edicao);
+        definirModuloAtivoSemSync(edicaoNormalizada, codigoModulo, ativo);
+        if (isEdicaoAtiva(edicaoNormalizada)) {
+            sincronizarModulosSistemaComEdicaoAtiva();
+        }
+    }
+
+    private void definirModuloAtivoSemSync(String edicaoNormalizada, String codigoModulo, boolean ativo) {
         String codigo = codigoModulo == null ? "" : codigoModulo.trim().toUpperCase(Locale.ROOT);
         if (isProduction() && ativo) {
             exigirModuloIncluidoNaLicencaAssinada(edicaoNormalizada, codigo);
@@ -269,6 +354,147 @@ public class LicencaEdicaoService {
                 .orElseGet(() -> new ModuloAtivo(edicaoNormalizada, codigo, ativo));
         flag.setAtivo(ativo);
         moduloAtivoRepository.save(flag);
+    }
+
+    /**
+     * Devolve o mapa {@code codigoModulo -> ativo} para a edição indicada,
+     * preenchendo com os padrões da edição caso ainda não existam registos em {@code adm_modulos_ativos}.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Boolean> mapaModulosDaEdicao(String edicao) {
+        Map<String, Boolean> mapa = new LinkedHashMap<>();
+        if (edicao == null || edicao.isBlank() || EDICAO_POR_OMISSAO.equalsIgnoreCase(edicao.trim())) {
+            for (ModuloEdicaoDef def : CATALOGO_MODULOS_EDICAO) {
+                mapa.put(def.codigo(), false);
+            }
+            return mapa;
+        }
+        String edicaoNorm = normalizarEdicao(edicao);
+        List<ModuloAtivo> flags = moduloAtivoRepository.findByEdicaoOrderByCodigoModuloAsc(edicaoNorm);
+        Set<String> padroes = new LinkedHashSet<>(modulosPadraoDaEdicao(edicaoNorm));
+        for (ModuloEdicaoDef def : CATALOGO_MODULOS_EDICAO) {
+            mapa.put(def.codigo(), flags.isEmpty() && padroes.contains(def.codigo()));
+        }
+        for (ModuloAtivo flag : flags) {
+            if (flag.getCodigoModulo() != null) {
+                mapa.put(flag.getCodigoModulo().trim().toUpperCase(Locale.ROOT), Boolean.TRUE.equals(flag.getAtivo()));
+            }
+        }
+        return mapa;
+    }
+
+    /**
+     * Sincroniza a tabela {@code adm_modulo_sistema} com a edição/licença activa:
+     * ativa os módulos incluídos na licença (gravando chave resumida e validade)
+     * e desactiva os restantes módulos controlados por edição.
+     *
+     * @return número de registos de {@code adm_modulo_sistema} criados ou actualizados
+     */
+    @Transactional
+    public int sincronizarModulosSistemaComEdicaoAtiva() {
+        if (moduloSistemaRepository == null) {
+            return 0;
+        }
+
+        Optional<LicencaEdicao> licencaOpt = licencaAtiva();
+        String edicao = licencaOpt.map(LicencaEdicao::getEdicao).orElse(EDICAO_POR_OMISSAO);
+        Map<String, Boolean> modulosEdicao = mapaModulosDaEdicao(edicao);
+        boolean temLicenca = licencaOpt.isPresent();
+        String chaveResumo = licencaOpt.map(l -> resumirChaveParaModulo(l.getChaveLicenca(), l.getEdicao())).orElse(null);
+        LocalDateTime validadeModulo = licencaOpt
+                .map(LicencaEdicao::getValidade)
+                .map(d -> d.atTime(23, 59, 59))
+                .orElse(null);
+
+        int alterados = 0;
+        Set<String> codigosCanonicos = new LinkedHashSet<>();
+
+        for (ModuloEdicaoDef def : CATALOGO_MODULOS_EDICAO) {
+            codigosCanonicos.add(def.codigo());
+            boolean ativo = temLicenca && Boolean.TRUE.equals(modulosEdicao.get(def.codigo()));
+
+            ModuloSistema ms = moduloSistemaRepository.findByCodigoIgnoreCase(def.codigo())
+                    .orElseGet(() -> ModuloSistema.builder()
+                            .codigo(def.codigo())
+                            .nome(def.nome())
+                            .descricao(def.descricao())
+                            .versao("1.0.0")
+                            .ordemMenu(def.ordem())
+                            .obrigatorio(def.codigo().equals("VENDAS"))
+                            .build());
+
+            if (aplicarEstadoLicencaNoModulo(ms, ativo, chaveResumo, validadeModulo)) {
+                moduloSistemaRepository.save(ms);
+                alterados++;
+            }
+        }
+
+        // Actualiza também eventuais aliases legados já existentes em adm_modulo_sistema
+        for (ModuloSistema existente : moduloSistemaRepository.findAll()) {
+            String raw = existente.getCodigo() == null ? "" : existente.getCodigo().trim().toUpperCase(Locale.ROOT);
+            String canonico = normalizarCodigoModulo(raw);
+            if (!raw.equals(canonico) && codigosCanonicos.contains(canonico)) {
+                boolean ativo = temLicenca && Boolean.TRUE.equals(modulosEdicao.get(canonico));
+                if (aplicarEstadoLicencaNoModulo(existente, ativo, chaveResumo, validadeModulo)) {
+                    moduloSistemaRepository.save(existente);
+                    alterados++;
+                }
+            }
+        }
+
+        return alterados;
+    }
+
+    private void garantirMatrizPadraoSeVazia(String edicao) {
+        String edicaoNorm = normalizarEdicao(edicao);
+        List<ModuloAtivo> existentes = moduloAtivoRepository.findByEdicaoOrderByCodigoModuloAsc(edicaoNorm);
+        if (!existentes.isEmpty()) {
+            return;
+        }
+        Set<String> padroes = new LinkedHashSet<>(modulosPadraoDaEdicao(edicaoNorm));
+        for (ModuloEdicaoDef def : CATALOGO_MODULOS_EDICAO) {
+            moduloAtivoRepository.save(new ModuloAtivo(edicaoNorm, def.codigo(), padroes.contains(def.codigo())));
+        }
+    }
+
+    private boolean aplicarEstadoLicencaNoModulo(ModuloSistema ms,
+                                                 boolean ativo,
+                                                 String chaveResumo,
+                                                 LocalDateTime validadeModulo) {
+        ModuloSistema.EstadoModulo novoEstado = ativo
+                ? ModuloSistema.EstadoModulo.ACTIVO
+                : ModuloSistema.EstadoModulo.INACTIVO;
+        String novaChave = ativo ? chaveResumo : null;
+        LocalDateTime novaValidade = ativo ? validadeModulo : null;
+
+        boolean mudou = ms.getId() == null
+                || ms.getEstado() != novoEstado
+                || !java.util.Objects.equals(ms.getLicencaChave(), novaChave)
+                || !java.util.Objects.equals(ms.getLicencaValidade(), novaValidade);
+
+        ms.setEstado(novoEstado);
+        ms.setLicencaChave(novaChave);
+        ms.setLicencaValidade(novaValidade);
+        if (ativo) {
+            ms.setDesactivadoEm(null);
+            if (ms.getInstaladoEm() == null) {
+                ms.setInstaladoEm(LocalDateTime.now());
+            }
+        } else if (mudou) {
+            ms.setDesactivadoEm(LocalDateTime.now());
+        }
+        return mudou;
+    }
+
+    private String resumirChaveParaModulo(String chave, String edicao) {
+        if (chave == null || chave.isBlank()) {
+            return "EDICAO:" + (edicao == null ? EDICAO_POR_OMISSAO : edicao.trim().toUpperCase(Locale.ROOT));
+        }
+        String limpa = chave.trim();
+        if (limpa.length() <= 200) {
+            return limpa;
+        }
+        return limpa.substring(0, 48) + "..." + limpa.substring(limpa.length() - 24);
     }
 
     private void exigirModuloIncluidoNaLicencaAssinada(String edicao, String codigoModulo) {

@@ -7,9 +7,11 @@ import ao.allon.kubata.admin.ui.util.IconUtils;
 import ao.allon.kubata.core.domain.Empresa;
 import ao.allon.kubata.core.domain.PerfilAcesso;
 import ao.allon.kubata.core.domain.PermissaoPerfil;
+import ao.allon.kubata.core.license.LicencaEdicaoService;
 import ao.allon.kubata.core.repository.EmpresaRepository;
 import ao.allon.kubata.core.repository.PerfilAcessoRepository;
 import ao.allon.kubata.core.repository.PermissaoPerfilRepository;
+import ao.allon.kubata.core.security.ModuleAccessRules;
 import ao.allon.kubata.core.service.AcessoService;
 import ao.allon.kubata.core.ui.table.AdvancedTableView;
 import ao.allon.kubata.core.ui.table.TableUtils;
@@ -41,6 +43,7 @@ public class PerfisView extends VBox {
     private final SessionManager sessionManager;
     private final ModalManager modalManager;
     private final PersistenceService persistenceService;
+    private final LicencaEdicaoService licencaEdicaoService;
 
     private final ObservableList<PerfilAcesso> perfis = FXCollections.observableArrayList();
 
@@ -130,6 +133,26 @@ public class PerfisView extends VBox {
                 entry("FECHOS", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.APROVAR)
         ));
 
+        ESTRUTURA_PERMISSOES.put("POS", mapOf(
+                entry("FRENTE_CAIXA", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
+                        PermissaoPerfil.Operacao.IMPRIMIR, PermissaoPerfil.Operacao.ANULAR),
+                entry("CAIXA", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
+                        PermissaoPerfil.Operacao.EDITAR, PermissaoPerfil.Operacao.APROVAR),
+                entry("DEVOLUCOES", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
+                        PermissaoPerfil.Operacao.ANULAR)
+        ));
+
+        ESTRUTURA_PERMISSOES.put("FISCAL", mapOf(
+                entry("SAFT", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
+                        PermissaoPerfil.Operacao.EXPORTAR),
+                entry("IMPOSTOS", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
+                        PermissaoPerfil.Operacao.EDITAR),
+                entry("SERIES_FISCAIS", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
+                        PermissaoPerfil.Operacao.EDITAR),
+                entry("AGT", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
+                        PermissaoPerfil.Operacao.EXPORTAR)
+        ));
+
         ESTRUTURA_PERMISSOES.put("ADMINISTRATOR", mapOf(
                 entry("UTILIZADORES", PermissaoPerfil.Operacao.VER, PermissaoPerfil.Operacao.CRIAR,
                         PermissaoPerfil.Operacao.EDITAR, PermissaoPerfil.Operacao.APAGAR),
@@ -190,7 +213,8 @@ public class PerfisView extends VBox {
                       AcessoService acessoService,
                       SessionManager sessionManager,
                       ModalManager modalManager,
-                      PersistenceService persistenceService) {
+                      PersistenceService persistenceService,
+                      LicencaEdicaoService licencaEdicaoService) {
         this.perfilRepository = perfilRepository;
         this.permissaoRepository = permissaoRepository;
         this.empresaRepository = empresaRepository;
@@ -198,6 +222,7 @@ public class PerfisView extends VBox {
         this.sessionManager = sessionManager;
         this.modalManager = modalManager;
         this.persistenceService = persistenceService;
+        this.licencaEdicaoService = licencaEdicaoService;
         buildUI();
     }
 
@@ -1047,9 +1072,20 @@ public class PerfisView extends VBox {
         Map<String, List<CheckBox>> moduleChecks = new LinkedHashMap<>();
         List<CheckBox> allChecks = new ArrayList<>();
 
+        String edicaoAtiva = licencaEdicaoService.edicaoAtiva();
+        Map<String, Boolean> mapaEdicao = licencaEdicaoService.mapaModulosDaEdicao(edicaoAtiva);
+        String nomeEdicao = LicencaEdicaoService.nomeAmigavelEdicao(edicaoAtiva);
+
         for (Map.Entry<String, Map<String, List<PermissaoPerfil.Operacao>>> module : ESTRUTURA_PERMISSOES.entrySet()) {
+            String licenseCode = ModuleAccessRules.toLicenseModuleCode(module.getKey());
+            boolean isSystemModule = licenseCode == null;
+            boolean isLicensed = isSystemModule || Boolean.TRUE.equals(mapaEdicao.get(licenseCode));
+
             VBox moduleBox = new VBox(8);
             moduleBox.setPadding(new Insets(9));
+            if (!isLicensed) {
+                moduleBox.setOpacity(0.72);
+            }
 
             HBox moduleTools = new HBox(7);
             moduleTools.setAlignment(Pos.CENTER_LEFT);
@@ -1057,8 +1093,25 @@ public class PerfisView extends VBox {
             Label moduleName = new Label(module.getKey());
             moduleName.getStyleClass().add("kubata-profile-module-name");
 
+            Label editionBadge = new Label(
+                    isSystemModule ? "Sistema" : (isLicensed ? nomeEdicao : "Fora da edição")
+            );
+            editionBadge.getStyleClass().addAll(
+                    "kubata-license-badge",
+                    isSystemModule
+                            ? "kubata-license-badge-neutral"
+                            : (isLicensed ? "kubata-license-badge-success" : "kubata-license-badge-warning")
+            );
+            if (!isLicensed) {
+                editionBadge.setTooltip(new Tooltip(
+                        "Este módulo não está incluído na edição activa (" + nomeEdicao
+                                + "). As permissões ficam guardadas, mas só têm efeito quando a licença incluir este módulo."
+                ));
+            }
+
             Button selectAll = new Button("Tudo");
             selectAll.getStyleClass().add("button-outlined");
+            selectAll.setDisable(!isLicensed);
             selectAll.setOnAction(e ->
                     moduleChecks.get(module.getKey()).forEach(cb -> cb.setSelected(true))
             );
@@ -1069,8 +1122,8 @@ public class PerfisView extends VBox {
                     moduleChecks.get(module.getKey()).forEach(cb -> cb.setSelected(false))
             );
 
-            moduleTools.getChildren().addAll(moduleName, new Pane(), selectAll, clear);
-            HBox.setHgrow(moduleTools.getChildren().get(1), Priority.ALWAYS);
+            moduleTools.getChildren().addAll(moduleName, editionBadge, new Pane(), selectAll, clear);
+            HBox.setHgrow(moduleTools.getChildren().get(2), Priority.ALWAYS);
             moduleBox.getChildren().add(moduleTools);
 
             List<CheckBox> moduleCheckList = new ArrayList<>();

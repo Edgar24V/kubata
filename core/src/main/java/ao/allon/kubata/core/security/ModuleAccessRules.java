@@ -41,8 +41,38 @@ public final class ModuleAccessRules {
 
             Map.entry("FISCAL", "FISCAL"),
             Map.entry("FISCALIDADE", "FISCAL"),
-            Map.entry("TAX", "FISCAL")
+            Map.entry("TAX", "FISCAL"),
+
+            Map.entry("POS", "POS"),
+            Map.entry("PDV", "POS"),
+
+            Map.entry("RH", "RH"),
+            Map.entry("HR", "RH"),
+            Map.entry("RECURSOS_HUMANOS", "RH")
     );
+
+    private static final Set<String> LICENSE_CONTROLLED_MODULES = Set.of(
+            "VENDAS", "POS", "STOCK", "COMPRAS", "FINANCEIRO", "CONTABILIDADE", "RH", "FISCAL"
+    );
+
+    /**
+     * Converte um código ou alias de módulo para o código usado pela licença de edição
+     * ({@code VENDAS}, {@code POS}, {@code STOCK}, {@code COMPRAS}, {@code FINANCEIRO},
+     * {@code CONTABILIDADE}, {@code RH}, {@code FISCAL}).
+     *
+     * @return código de licença ou {@code null} se for um módulo de sistema não sujeito a edição (ex.: {@code ADMINISTRATOR})
+     */
+    public static String toLicenseModuleCode(String modulo) {
+        String normalized = normalize(modulo);
+        if (normalized.isBlank()) {
+            return null;
+        }
+        String canonical = canonical(MODULE_CANONICAL, normalized);
+        if ("INVENTARIO".equals(canonical)) {
+            canonical = "STOCK";
+        }
+        return LICENSE_CONTROLLED_MODULES.contains(canonical) ? canonical : null;
+    }
 
     private static final Map<String, String> OPERATION_CANONICAL = Map.ofEntries(
             Map.entry("VER", "VER"),

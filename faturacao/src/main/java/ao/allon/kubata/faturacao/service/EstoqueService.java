@@ -325,4 +325,143 @@ public class EstoqueService {
     public List<FifoService.ResumoLoteFifoDto> resumoFifoPorProduto(Produto produto) {
         return fifoService.resumoPorProduto(produto);
     }
+
+    // ── Fase 2: Validação de stock negativo & alertas de validade ────────────
+
+    /**
+     * Valida se existe stock suficiente antes de uma saída/venda (regra Primavera V10).
+     * Lança {@link IllegalStateException} com mensagem clara caso o stock fique negativo.
+     */
+    @Transactional(readOnly = true)
+    public void validarStockDisponivel(Produto produto, int quantidadeSaida) {
+        if (produto == null || produto.isServico() || quantidadeSaida <= 0) {
+            return;
+        }
+        int disponivel = produto.getStock() != null ? produto.getStock() : 0;
+        if (disponivel < quantidadeSaida) {
+            throw new IllegalStateException(
+                    "Stock insuficiente para \"" + produto.getNome() + "\". "
+                            + "Disponível: " + disponivel + " · Solicitado: " + quantidadeSaida + "."
+            );
+        }
+    }
+
+    /**
+     * Lista lotes com stock positivo cuja validade termina dentro de {@code diasAlerta} dias
+     * (incluindo lotes já expirados).
+     */
+    @Transactional(readOnly = true)
+    public List<Estoque> listarLotesAExpirar(int diasAlerta) {
+        LocalDate limite = LocalDate.now().plusDays(Math.max(0, diasAlerta));
+        return estoqueRepository.findAll().stream()
+                .filter(e -> e.getQuantidade() != null && e.getQuantidade() > 0)
+                .filter(e -> e.getValidade() != null && !e.getValidade().isAfter(limite))
+                .sorted((a, b) -> a.getValidade().compareTo(b.getValidade()))
+                .toList();
+    }
+
+    // ── Fase 3: Inventário Físico / Acerto de Divergências ───────────────────
+
+    public record ResultadoContagemFisica(
+            Long produtoId,
+            String nomeProduto,
+            int stockTeorico,
+            int stockFisico,
+            int diferenca,
+            String classificacao
+    ) {}
+
+    /**
+     * Regista o resultado de uma contagem física (Sobra / Quebra / Exacto)
+     * e actualiza o stock do produto e o histórico de movimentos.
+     */
+    @Transactional
+    public ResultadoContagemFisica aplicarAjusteInventarioFisico(Produto produto,
+                                                                 Armazem armazem,
+                                                                 int stockFisicoContado,
+                                                                 String motivo) {
+        if (produto == null) {
+            throw new IllegalArgumentException("Produto é obrigatório para o acerto de inventário.");
+        }
+        if (stockFisicoContado < 0) {
+            throw new IllegalArgumentException("O stock físico contado não pode ser negativo.");
+        }
+        Armazem destino = armazem != null ? armazem : getArmazemPrincipal();
+        int stockTeorico = produto.getStock() != null ? produto.getStock() : 0;
+        int diferenca = stockFisicoContado - stockTeorico;
+
+        String classificacao;
+        if (diferenca == 0) {
+            classificacao = "EXACTO";
+        } else if (diferenca > 0) {
+            classificacao = "SOBRA";
+            adicionarStock(produto, destino, diferenca, "INV-" + LocalDate.now(), null,
+                    motivo == null || motivo.isBlank() ? "Acerto de inventário (Sobra)" : motivo, null);
+        } else {
+            classificacao = "QUEBRA";
+            int quebra = Math.abs(diferenca);
+            List<Estoque> lotes = estoqueRepository.findByProduto(produto).stream()
+                    .filter(e -> destino.equals(e.getArmazem()) && e.getQuantidade() != null && e.getQuantidade() > 0)
+                    .toList();
+            int restante = quebra;
+            for (Estoque lote : lotes) {
+                if (restante <= 0) break;
+                int saldoAnt = lote.getQuantidade();
+                int remover = Math.min(saldoAnt, restante);
+                lote.setQuantidade(saldoAnt - remover);
+                estoqueRepository.save(lote);
+                registrarMovimento(produto, destino, TipoMovimento.AJUSTE, remover,
+                        saldoAnt, lote.getQuantidade(), lote.getLote(),
+                        motivo == null || motivo.isBlank() ? "Acerto de inventário (Quebra)" : motivo, null);
+                restante -= remover;
+            }
+            atualizarStockProduto(produto);
+        }
+
+        return new ResultadoContagemFisica(
+                produto.getId(), produto.getNome(), stockTeorico, stockFisicoContado, diferenca, classificacao);
+    }
+
+    // ── Fase 4: Sugestão Automática de Reposição ─────────────────────────────
+
+    public record SugestaoReposicaoDto(
+            Long produtoId,
+            String codigo,
+            String nome,
+            int stockAtual,
+            int stockMinimo,
+            int stockMaximo,
+            int quantidadeSugerida,
+            BigDecimal custoEstimado
+    ) {}
+
+    /**
+     * Gera a lista de artigos em ou abaixo do stock mínimo com a quantidade
+     * sugerida de compra para atingir o stock máximo (ou 2× o mínimo).
+     */
+    @Transactional(readOnly = true)
+    public List<SugestaoReposicaoDto> gerarSugestoesReposicao() {
+        return produtoRepository.findAll().stream()
+                .filter(p -> !p.isServico())
+                .filter(p -> {
+                    int atual = p.getStock() != null ? p.getStock() : 0;
+                    int min = p.getStockMinimo() != null ? p.getStockMinimo() : 0;
+                    return min > 0 && atual <= min;
+                })
+                .map(p -> {
+                    int atual = Math.max(0, p.getStock() != null ? p.getStock() : 0);
+                    int min = p.getStockMinimo() != null ? p.getStockMinimo() : 0;
+                    int max = (p.getStockMaximo() != null && p.getStockMaximo() > min)
+                            ? p.getStockMaximo()
+                            : min * 2;
+                    int sugerida = Math.max(1, max - atual);
+                    BigDecimal custoUnit = p.getPrecoCompra() != null ? p.getPrecoCompra() : BigDecimal.ZERO;
+                    return new SugestaoReposicaoDto(
+                            p.getId(), p.getCodigoBarra(), p.getNome(),
+                            atual, min, max, sugerida,
+                            custoUnit.multiply(BigDecimal.valueOf(sugerida)).setScale(2, RoundingMode.HALF_UP)
+                    );
+                })
+                .toList();
+    }
 }

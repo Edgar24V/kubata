@@ -1,8 +1,10 @@
 package ao.allon.kubata.core.service;
 
 import ao.allon.kubata.core.domain.*;
+import ao.allon.kubata.core.license.ModuloLicencaService;
 import ao.allon.kubata.core.repository.UserAccessPermissionRepository;
 import ao.allon.kubata.core.security.ModuleAccessRules;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,10 +16,34 @@ public class SecurityService {
     private final UserAccessPermissionRepository permissionRepository;
     private final UserSecurityProfileService userSecurityProfileService;
 
+    @Autowired(required = false)
+    private ModuloLicencaService moduloLicencaService;
+
     public SecurityService(UserAccessPermissionRepository permissionRepository,
                            UserSecurityProfileService userSecurityProfileService) {
         this.permissionRepository = permissionRepository;
         this.userSecurityProfileService = userSecurityProfileService;
+    }
+
+    /** Permite configurar opcionalmente o serviço de licenciamento (ex.: testes). */
+    public void setModuloLicencaService(ModuloLicencaService moduloLicencaService) {
+        this.moduloLicencaService = moduloLicencaService;
+    }
+
+    /**
+     * Verifica se o módulo está licenciado na edição activa.
+     * Módulos de sistema (ex.: {@code ADMINISTRATOR}) ficam sempre disponíveis
+     * para que o administrador possa gerir licenças, utilizadores e perfis.
+     */
+    private boolean isModuloLicenciado(String modulo) {
+        if (moduloLicencaService == null) {
+            return true;
+        }
+        String licenseCode = ModuleAccessRules.toLicenseModuleCode(modulo);
+        if (licenseCode == null) {
+            return true;
+        }
+        return moduloLicencaService.isAtivo(licenseCode);
     }
 
     /** Perfis do utilizador, mesmo quando a instância recebida está desanexada. */
@@ -36,6 +62,11 @@ public class SecurityService {
     @Transactional(readOnly = true)
     public boolean hasPermission(User user, String modulo, String operacao) {
         if (user == null || modulo == null || modulo.isBlank()) return false;
+
+        // Bloqueia módulos não licenciados na edição activa (mesmo para ADMIN).
+        if (!isModuloLicenciado(modulo)) {
+            return false;
+        }
 
         // O perfil individual funciona como uma restrição adicional ao RBAC.
         if (!userSecurityProfileService.isModuleAllowed(user, modulo)) {
@@ -78,6 +109,7 @@ public class SecurityService {
     public boolean hasPermission(User user, String modulo, String recurso, PermissaoPerfil.Operacao operacao) {
         if (user == null || modulo == null || modulo.isBlank()
                 || recurso == null || recurso.isBlank() || operacao == null) return false;
+        if (!isModuloLicenciado(modulo)) return false;
         if (!userSecurityProfileService.isModuleAllowed(user, modulo)) return false;
         if (user.isSuperadmin() || user.getRole() == Role.ADMIN) return true;
 
@@ -125,6 +157,7 @@ public class SecurityService {
     @Transactional(readOnly = true)
     public boolean hasModuleAccess(User user, String modulo) {
         if (user == null || modulo == null || modulo.isBlank()) return false;
+        if (!isModuloLicenciado(modulo)) return false;
         if (!userSecurityProfileService.isModuleAllowed(user, modulo)) return false;
         if (user.isSuperadmin() || user.getRole() == Role.ADMIN) return true;
 

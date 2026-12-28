@@ -266,7 +266,7 @@ public class GeradorLicencasView extends VBox {
         btnCopiarPub.setOnAction(e -> copiarTexto(publicKeyArea.getText(), "Chave pública copiada."));
         Button btnGuardarPub = outlinedButton("Guardar .pub", Feather.SAVE);
         btnGuardarPub.setOnAction(e -> guardarFicheiro(publicKeyArea.getText(), "kubata.pub", "Chave pública (*.pub)", "*.pub"));
-        Button btnCopiarEnv = outlinedButton("Copiar comando PowerShell", Feather.TERMINAL);
+        Button btnCopiarEnv = outlinedButton("Copiar PowerShell (sessão)", Feather.TERMINAL);
         btnCopiarEnv.setOnAction(e -> {
             String pub = publicKeyArea.getText() == null ? "" : publicKeyArea.getText().trim();
             if (pub.isBlank()) {
@@ -274,9 +274,28 @@ public class GeradorLicencasView extends VBox {
                 return;
             }
             copiarTexto("$env:KUBATA_LICENCA_PUBLIC_KEY=\"" + pub + "\"",
-                    "Comando PowerShell copiado para a área de transferência.");
+                    "Comando PowerShell (apenas sessão actual) copiado.");
         });
-        pubSection.getChildren().addAll(publicKeyArea, new HBox(8, btnCopiarPub, btnGuardarPub, btnCopiarEnv));
+        Button btnCopiarEnvPerm = new Button("Copiar PowerShell (permanente)", icon(Feather.TERMINAL, 12));
+        btnCopiarEnvPerm.getStyleClass().add("button-primary");
+        btnCopiarEnvPerm.setOnAction(e -> {
+            String pub = publicKeyArea.getText() == null ? "" : publicKeyArea.getText().trim();
+            if (pub.isBlank()) {
+                setStatus("Gere ou cole uma chave pública primeiro.", "ATENÇÃO", "kubata-license-badge-warning");
+                return;
+            }
+            copiarTexto(
+                    "[Environment]::SetEnvironmentVariable(\"KUBATA_LICENCA_PUBLIC_KEY\", \"" + pub + "\", \"User\")",
+                    "Comando PowerShell permanente copiado! Feche e reabra o IDE/terminal após executar.");
+        });
+        Button btnCopiarEnvCheck = outlinedButton("Copiar verificação", Feather.CHECK_SQUARE);
+        btnCopiarEnvCheck.setOnAction(e -> copiarTexto(
+                "[Environment]::GetEnvironmentVariable(\"KUBATA_LICENCA_PUBLIC_KEY\", \"User\")",
+                "Comando de verificação copiado para a área de transferência."));
+        pubSection.getChildren().addAll(
+                publicKeyArea,
+                new FlowPane(8, 8, btnCopiarPub, btnGuardarPub, btnCopiarEnvPerm, btnCopiarEnv, btnCopiarEnvCheck)
+        );
 
         HBox footer = new HBox(8, btnGerar, new Pane(), btnIrEmitir);
         HBox.setHgrow(footer.getChildren().get(1), Priority.ALWAYS);

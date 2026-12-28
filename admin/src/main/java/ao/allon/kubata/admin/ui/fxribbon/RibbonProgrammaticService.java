@@ -58,10 +58,6 @@ public class RibbonProgrammaticService {
 
         ribbon.addTab(buildInicio(opener, beanLookup));
         ribbon.addTab(buildGestao(opener, beanLookup));
-        RibbonTab modulos = buildModulos(user, opener, beanLookup);
-        if (modulos != null) {
-            ribbon.addTab(modulos);
-        }
         ribbon.addTab(buildSeguranca(opener, beanLookup));
         ribbon.addTab(buildFiscal(opener, beanLookup));
         ribbon.addTab(buildSistema(opener, beanLookup));
