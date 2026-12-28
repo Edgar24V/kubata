@@ -5,6 +5,7 @@ import ao.allon.kubata.core.events.NotaCreditoEmitidaEvent;
 import ao.allon.kubata.core.repository.PlanoContaRepository;
 import ao.allon.kubata.core.service.ContabilidadeService;
 import ao.allon.kubata.faturacao.domain.Fatura;
+import ao.allon.kubata.faturacao.domain.Cliente;
 import ao.allon.kubata.faturacao.domain.ItemFatura;
 import ao.allon.kubata.faturacao.domain.Produto;
 import ao.allon.kubata.faturacao.domain.Serie;
@@ -71,6 +72,7 @@ class FaturaServiceTest {
         fatura = new Fatura();
         fatura.setId(1L);
         fatura.setNumero("FT202600001");
+        fatura.setCliente(new Cliente());
         fatura.setTipoDocumento(TipoDocumento.FATURA);
         fatura.setDataEmissao(LocalDate.now());
         fatura.setDataVencimento(LocalDate.now().plusDays(30));
