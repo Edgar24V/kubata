@@ -75,6 +75,9 @@ public class ProFormaModuleTest {
     void converterProFormaEmFatura_DeveCopiarItens() {
         Fatura proForma = new Fatura();
         proForma.setId(1L);
+        Cliente cliente = new Cliente();
+        cliente.setNome("Cliente da Pró-Forma");
+        proForma.setCliente(cliente);
         proForma.setTipoDocumento(TipoDocumento.PRO_FORMA);
         ItemFatura it = new ItemFatura();
         it.setDescricao("Item");
