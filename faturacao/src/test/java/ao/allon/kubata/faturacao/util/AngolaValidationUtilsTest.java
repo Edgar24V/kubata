@@ -29,13 +29,13 @@ class AngolaValidationUtilsTest {
     }
 
     @Test
-    void invalidNifPorPrefixo() {
-        assertFalse(AngolaValidationUtils.isValidNif("0123456789"));
+    void invalidNifPorCaracteres() {
+        assertFalse(AngolaValidationUtils.isValidNif("A123456789"));
     }
 
     @Test
-    void invalidNifPorDigitoControlo() {
-        assertFalse(AngolaValidationUtils.isValidNif("1234567891"));
+    void validaNifNumericoSemAssumirCheckDigitNaoPublicado() {
+        assertTrue(AngolaValidationUtils.isValidNif("1234567891"));
     }
 
     @Test
