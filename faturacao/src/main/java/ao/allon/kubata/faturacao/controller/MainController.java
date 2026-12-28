@@ -459,7 +459,7 @@ public class MainController {
     public void showPDV() {
         pdvController.setOnNavigateFaturas(this::showFaturas);
         // Quando uma venda FR termina no PDV, actualiza as listas que já estão abertas.
-        pdvController.setOnMetricsChanged(() -> {
+        pdvController.setOnInvoiceSaved(() -> {
             if (faturasView != null) faturasView.refresh();
             if (recibosView != null) recibosView.refresh();
         });
