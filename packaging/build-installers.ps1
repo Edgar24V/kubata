@@ -106,10 +106,15 @@ function New-KubataIco {
     }
 
     try {
-        Add-Type -AssemblyName System.Drawing
+        Add-Type -AssemblyName System.Drawing -ErrorAction Stop
     }
     catch {
-        Stop-Build "Não foi possível carregar System.Drawing para gerar o ícone: $($_.Exception.Message)"
+        try {
+            Add-Type -AssemblyName System.Drawing.Common -ErrorAction Stop
+        }
+        catch {
+            Stop-Build "Não foi possível carregar System.Drawing para gerar o ícone: $($_.Exception.Message)"
+        }
     }
 
     $sizes = @(16, 32, 48, 256)
@@ -120,7 +125,7 @@ function New-KubataIco {
         $sourceImage = [System.Drawing.Image]::FromFile($PngPath)
 
         foreach ($size in $sizes) {
-            $bitmap = New-Object System.Drawing.Bitmap($size, $size)
+            $bitmap = [System.Drawing.Bitmap]::new($size, $size)
             $graphics = $null
             $memory = $null
 
@@ -136,7 +141,7 @@ function New-KubataIco {
                 # sem substituir cores nem desenhar uma marca alternativa.
                 $graphics.DrawImage($sourceImage, 0, 0, $size, $size)
 
-                $memory = New-Object System.IO.MemoryStream
+                $memory = [System.IO.MemoryStream]::new()
                 $bitmap.Save($memory, [System.Drawing.Imaging.ImageFormat]::Png)
                 $pngImages += ,$memory.ToArray()
             }
@@ -157,7 +162,7 @@ function New-KubataIco {
     }
 
     $fileStream = [System.IO.File]::Create($IcoPath)
-    $writer = New-Object System.IO.BinaryWriter($fileStream)
+    $writer = [System.IO.BinaryWriter]::new($fileStream)
 
     try {
         # Cabeçalho ICONDIR.
@@ -435,6 +440,12 @@ foreach ($edition in $selected) {
     Write-Info "A gerar MSI: $($edition.Name)"
     Write-Info "JAR: $jarFileName"
 
+    $expectedMsi = Join-Path $SaidaDir "$($edition.Name)-$Versao.msi"
+    if (Test-Path -LiteralPath $expectedMsi -PathType Leaf) {
+        Remove-Item -LiteralPath $expectedMsi -Force
+    }
+    $packageStartedUtc = [DateTime]::UtcNow.AddSeconds(-2)
+
     & $jpackageCommand.Source @jpackageArgs
     $jpackageExitCode = $LASTEXITCODE
 
@@ -442,19 +453,19 @@ foreach ($edition in $selected) {
         Stop-Build "jpackage falhou para '$($edition.Key)' com código $jpackageExitCode."
     }
 
-    $expectedMsi = Join-Path $SaidaDir "$($edition.Name)-$Versao.msi"
     if (Test-Path -LiteralPath $expectedMsi -PathType Leaf) {
         $generated += Get-Item -LiteralPath $expectedMsi
     }
     else {
-        # O nome final pode ser normalizado pelo jpackage/WiX. Recolhe o MSI
-        # mais recente produzido nesta execução sem assumir um nome alternativo.
+        # O nome final pode ser normalizado pelo jpackage/WiX. Só aceita MSI
+        # criado/actualizado nesta execução; nunca reporta um artefacto antigo.
         $candidate = Get-ChildItem -LiteralPath $SaidaDir -Filter '*.msi' -File |
+            Where-Object { $_.LastWriteTimeUtc -ge $packageStartedUtc } |
             Sort-Object LastWriteTimeUtc -Descending |
             Select-Object -First 1
 
         if (-not $candidate) {
-            Stop-Build "jpackage terminou sem erro, mas não foi encontrado MSI em $SaidaDir."
+            Stop-Build "jpackage terminou sem erro, mas não foi encontrado um MSI novo em $SaidaDir."
         }
         $generated += $candidate
     }
