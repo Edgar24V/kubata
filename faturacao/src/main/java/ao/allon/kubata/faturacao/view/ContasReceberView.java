@@ -362,6 +362,10 @@ public class ContasReceberView extends BorderPane {
         Cliente cliente = faturaSemente.getCliente();
         List<Fatura> pendentes = new java.util.ArrayList<>();
         for (Fatura f : faturaRepositoryAbertas(cliente.getId())) {
+            if (f.getTipoDocumento() == null || !f.getTipoDocumento().permiteRecibo()
+                    || (f.getStatus() != StatusFatura.EMITIDA && f.getStatus() != StatusFatura.PROCESSADA)) {
+                continue;
+            }
             BigDecimal total = f.getTotal() != null ? f.getTotal() : BigDecimal.ZERO;
             BigDecimal recebido = reciboService.totalRecebidoFatura(f.getId());
             BigDecimal aberto = total.subtract(recebido);
