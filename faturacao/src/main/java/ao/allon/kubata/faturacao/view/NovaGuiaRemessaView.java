@@ -55,6 +55,15 @@ public class NovaGuiaRemessaView extends BorderPane {
     private Fatura guiaAtual = new Fatura();
     private TipoDocumento tipoDocumento = TipoDocumento.GUIA_REMESSA;
     private final ObservableList<ItemFatura> itensObservable = FXCollections.observableArrayList();
+    private Runnable onSalvo;
+
+    public void setOnSalvo(Runnable onSalvo) {
+        this.onSalvo = onSalvo;
+    }
+
+    private void notificarSalvo() {
+        if (onSalvo != null) onSalvo.run();
+    }
 
     public NovaGuiaRemessaView(FaturaService faturaService, ClienteService clienteService, ProdutoService produtoService, ModalService modalService) {
         this.faturaService = faturaService;
@@ -265,9 +274,12 @@ public class NovaGuiaRemessaView extends BorderPane {
         if (!validar()) return;
         try {
             prepararGuia();
-            faturaService.salvar(guiaAtual);
-            modalService.create().title("Sucesso").content(new Label("Rascunho salvo com sucesso!")).autoSize().withCancelButton("Fechar").buildAndShow();
+            guiaAtual = faturaService.salvar(guiaAtual);
+            modalService.create().title("Rascunho gravado")
+                    .content(new Label("O rascunho " + guiaAtual.getNumero() + " foi gravado com sucesso."))
+                    .autoSize().withCancelButton("Fechar").buildAndShow();
             limpar();
+            notificarSalvo();
         } catch (Exception e) {
             modalService.create().title("Erro").content(new Label("Erro ao salvar: " + e.getMessage())).autoSize().withCancelButton("Fechar").buildAndShow();
         }
@@ -278,8 +290,11 @@ public class NovaGuiaRemessaView extends BorderPane {
         try {
             prepararGuia();
             guiaAtual = faturaService.salvarEEmitir(guiaAtual);
-            modalService.create().title("Sucesso").content(new Label("Guia emitida com sucesso!")).autoSize().withCancelButton("Fechar").buildAndShow();
+            modalService.create().title("Guia emitida")
+                    .content(new Label("A Guia " + guiaAtual.getNumero() + " foi gravada e emitida com sucesso."))
+                    .autoSize().withCancelButton("Fechar").buildAndShow();
             limpar();
+            notificarSalvo();
         } catch (Exception e) {
             modalService.create().title("Erro").content(new Label("Erro ao emitir: " + e.getMessage())).autoSize().withCancelButton("Fechar").buildAndShow();
         }
