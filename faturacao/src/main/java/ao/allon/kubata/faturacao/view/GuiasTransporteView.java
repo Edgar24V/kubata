@@ -438,7 +438,8 @@ public class GuiasTransporteView extends VBox {
 
     private void handleNova() {
         NovaGuiaTransporteView view = new NovaGuiaTransporteView(faturaService, clienteService, produtoService, modalService);
-        view.setPrefWidth(760);
+        view.setPrefWidth(820);
+        view.setOnSalvo(this::refreshAsync);
         modalService.create()
                 .title("Nova Guia de Transporte")
                 .content(view)
