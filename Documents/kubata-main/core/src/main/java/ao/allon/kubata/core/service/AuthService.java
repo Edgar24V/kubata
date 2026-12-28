@@ -1,0 +1,336 @@
+package ao.allon.kubata.core.service;
+
+import com.warrenstrange.googleauth.GoogleAuthenticator;
+import ao.allon.kubata.core.domain.Role;
+import ao.allon.kubata.core.domain.User;
+import ao.allon.kubata.core.exception.AuthenticationException;
+import ao.allon.kubata.core.exception.MfaRequiredException;
+import ao.allon.kubata.core.exception.PasswordChangeRequiredException;
+import ao.allon.kubata.core.domain.UserSession;
+import ao.allon.kubata.core.repository.UserRepository;
+import ao.allon.kubata.core.repository.UserSessionRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.net.InetAddress;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Optional;
+
+@Service
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final UserSessionRepository userSessionRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final GoogleAuthenticator gAuth = new GoogleAuthenticator();
+    private final AcessoService acessoService;
+    private final MfaService mfaService;
+    private final UserDeviceService userDeviceService;
+    private final UserSecurityProfileService userSecurityProfileService;
+    private final ModuleAccessService moduleAccessService;
+    private final MaintenanceModeService maintenanceModeService;
+
+    @Value("${kubata.security.max-login-attempts:5}")
+    private int maxAttempts;
+
+    @Value("${kubata.security.lockout-minutes:15}")
+    private int lockoutMinutes;
+
+    @Value("${kubata.security.password-expiry-days:90}")
+    private int passwordExpiryDays;
+
+    public AuthService(UserRepository userRepository, 
+                       UserSessionRepository userSessionRepository,
+                       PasswordEncoder passwordEncoder,
+                       AcessoService acessoService,
+                       MfaService mfaService,
+                       UserDeviceService userDeviceService,
+                       UserSecurityProfileService userSecurityProfileService,
+                       ModuleAccessService moduleAccessService,
+                       MaintenanceModeService maintenanceModeService) {
+        this.userRepository = userRepository;
+        this.userSessionRepository = userSessionRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.acessoService = acessoService;
+        this.mfaService = mfaService;
+        this.userDeviceService = userDeviceService;
+        this.userSecurityProfileService = userSecurityProfileService;
+        this.moduleAccessService = moduleAccessService;
+        this.maintenanceModeService = maintenanceModeService;
+    }
+
+    @Transactional(noRollbackFor = {
+            AuthenticationException.class,
+            MfaRequiredException.class,
+            PasswordChangeRequiredException.class
+    })
+    public User authenticate(String email, String password, Integer mfaCode, String ip) {
+        return authenticate(
+                email,
+                password,
+                mfaCode,
+                null,
+                ip,
+                null
+        );
+    }
+
+    @Transactional(noRollbackFor = {
+            AuthenticationException.class,
+            MfaRequiredException.class,
+            PasswordChangeRequiredException.class
+    })
+    public User authenticate(String email,
+                             String password,
+                             Integer mfaCode,
+                             String recoveryCode,
+                             String ip) {
+        return authenticate(email, password, mfaCode, recoveryCode, ip, null);
+    }
+
+    @Transactional(noRollbackFor = {
+            AuthenticationException.class,
+            MfaRequiredException.class,
+            PasswordChangeRequiredException.class
+    })
+    public User authenticate(String email,
+                             String password,
+                             Integer mfaCode,
+                             String recoveryCode,
+                             String ip,
+                             String applicationCode) {
+        Optional<User> userOpt = userRepository.findByEmail(email);
+
+        if (userOpt.isEmpty()) {
+            throw new AuthenticationException("Credenciais inválidas.");
+        }
+
+        User user = userOpt.get();
+
+        if (isLocked(user)) {
+            throw new AuthenticationException("Conta temporariamente bloqueada. Tente novamente.");
+        }
+
+        if (!passwordEncoder.matches(password, user.getPassword())) {
+            acessoService.registrarAuditoria(user, "LOGIN", "AUTH", ip, "Senha incorreta", false);
+            recordFailure(user);
+            throw new AuthenticationException("Credenciais inválidas.");
+        }
+
+        if (!user.isEnabled()) {
+            acessoService.registrarAuditoria(user, "LOGIN", "AUTH", ip, "Conta inativa", false);
+            throw new AuthenticationException("Conta inativa. Contate o administrador.");
+        }
+
+        // A palavra-passe expirada permite provar a identidade, mas obriga à sua alteração.
+        boolean passwordExpired = isPasswordExpired(user);
+
+        boolean mfaSatisfied = !user.isMfaEnabled();
+        if (user.isMfaEnabled()) {
+            // A falta de código não é uma credencial errada: pede-o antes de
+            // consumir tentativas, para que o passo 2 do ecrã de login não
+            // bloqueie contas por um simples ENTER prematuro.
+            if (mfaCode == null && recoveryCode == null) {
+                throw new MfaRequiredException();
+            }
+
+            boolean totpValid =
+                    mfaCode != null
+                            && gAuth.authorize(user.getMfaSecret(), mfaCode);
+
+            mfaSatisfied = totpValid;
+
+            if (!totpValid) {
+                boolean recoveryValid =
+                        userSecurityProfileService.isRecoveryCodeAllowed(user)
+                                && recoveryCode != null
+                                && mfaService.verifyAndConsumeRecoveryCode(
+                                user,
+                                recoveryCode
+                        );
+
+                if (!recoveryValid) {
+                    acessoService.registrarAuditoria(
+                            user,
+                            "LOGIN_MFA",
+                            "AUTH",
+                            ip,
+                            "Código MFA ou recuperação inválido",
+                            false
+                    );
+                    recordFailure(user);
+                    throw new AuthenticationException(
+                            "Código MFA inválido ou código de recuperação inválido."
+                    );
+                }
+
+                mfaSatisfied = true;
+                acessoService.registrarAuditoria(
+                        user,
+                        "LOGIN_MFA_RECOVERY",
+                        "AUTH",
+                        ip,
+                        "Acesso validado por código de recuperação",
+                        true
+                );
+            }
+        }
+
+        userSecurityProfileService.validateLoginPolicy(
+                user,
+                ip,
+                LocalDateTime.now(),
+                mfaSatisfied
+        );
+
+        // A senha provisória autentica a identidade, mas não concede acesso normal.
+        // O cliente deve concluir a alteração obrigatória antes de entrar na aplicação.
+        if (user.isPasswordProvisoria()) {
+            throw new PasswordChangeRequiredException(user);
+        }
+
+        if (passwordExpired) {
+            acessoService.registrarAuditoria(user, "LOGIN", "AUTH", ip,
+                    "Palavra-passe expirada - alteração obrigatória", false);
+            throw PasswordChangeRequiredException.expired(user);
+        }
+
+        userSecurityProfileService.enforceConcurrentSessionLimit(user, LocalDateTime.now());
+
+        user.setUltimoAcesso(LocalDateTime.now());
+        user.setUltimoIpLogin(ip);
+        resetFailures(user);
+        userRepository.save(user);
+        
+        String workstation;
+        try {
+            workstation = InetAddress.getLocalHost().getHostName();
+        } catch (Exception ignored) {
+            workstation = "KUBATA-POSTO";
+        }
+
+        // Criar sessão real na BD
+        UserSession session = new UserSession(user.getNome(), workstation, ip, "KUBATA ERP");
+        userSessionRepository.save(session);
+
+        try {
+            try {
+                workstation = InetAddress.getLocalHost().getHostName();
+            } catch (Exception ignored) {
+                workstation = "KUBATA-POSTO";
+            }
+
+            userDeviceService.registerLoginDevice(
+                    user,
+                    workstation,
+                    ip,
+                    System.getProperty("os.name", "KUBATA DESKTOP")
+                            + " / Java " + System.getProperty("java.version", "21")
+            );
+        } catch (Exception ignored) {
+            // O registo de dispositivo não pode bloquear um login já autenticado.
+        }
+
+        if (maintenanceModeService != null && maintenanceModeService.isEnabled()) {
+            boolean elevated = user.isSuperadmin() || user.getRole() == Role.ADMIN;
+            if (!elevated) {
+                acessoService.registrarAuditoria(
+                        user,
+                        "LOGIN",
+                        "AUTH",
+                        ip,
+                        "Login recusado: modo de manutenção",
+                        false
+                );
+                throw new AuthenticationException(
+                        "O sistema está temporariamente em manutenção. "
+                                + maintenanceModeService.getReason()
+                );
+            }
+        }
+
+        if (applicationCode != null && !applicationCode.isBlank()) {
+            moduleAccessService.assertCanEnterApplication(user, applicationCode);
+        }
+
+        acessoService.registrarAuditoria(user, "LOGIN", "AUTH", ip, "Sucesso", true);
+        return user;
+    }
+
+    @Transactional
+    public void logout(User user, String ip) {
+        if (user != null) {
+            // Podem existir várias sessões com o mesmo nome. Encerrar apenas a mais recente.
+            userSessionRepository.findAllByUsernameOrderByLoginTimeDesc(user.getNome())
+                    .stream()
+                    .findFirst()
+                    .ifPresent(userSessionRepository::delete);
+            acessoService.registrarAuditoria(user, "LOGOUT", "AUTH", ip, "Saída do sistema", true);
+        }
+    }
+
+    private boolean isLocked(User user) {
+        if (user.getLockoutEnd() != null) {
+            if (LocalDateTime.now().isAfter(user.getLockoutEnd())) {
+                user.setLockoutEnd(null);
+                user.setFailedAttempts(0);
+                userRepository.save(user);
+                return false;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private boolean isPasswordExpired(User user) {
+        LocalDateTime now = LocalDateTime.now();
+
+        if (user.getDataExpiracaoPassword() != null
+                && user.getDataExpiracaoPassword().isBefore(now.toLocalDate())) {
+            return true;
+        }
+
+        if (user.getPasswordChangedAt() == null) {
+            // Se nunca mudou, não consideramos expirada no primeiro acesso em ambiente dev.
+            return false;
+        }
+
+        int policyExpiryDays = userSecurityProfileService.passwordExpiryDays(user);
+        if (policyExpiryDays <= 0) {
+            return false;
+        }
+
+        return now.isAfter(
+                user.getPasswordChangedAt().plusDays(policyExpiryDays)
+        );
+    }
+
+    private void recordFailure(User user) {
+        int attempts = user.getFailedAttempts() + 1;
+        user.setFailedAttempts(attempts);
+        int policyMaxAttempts = userSecurityProfileService.maxLoginAttempts(user);
+        int policyLockoutMinutes = userSecurityProfileService.lockoutMinutes(user);
+        if (attempts >= policyMaxAttempts) {
+            user.setLockoutEnd(LocalDateTime.now().plusMinutes(policyLockoutMinutes));
+        }
+        userRepository.save(user);
+    }
+
+    private void resetFailures(User user) {
+        user.setFailedAttempts(0);
+        user.setLockoutEnd(null);
+    }
+
+    // Método placeholder para recuperação de senha (simulado)
+    public void recoverPassword(String email) {
+        if (!userRepository.existsByEmail(email)) {
+            // Retorna sucesso para evitar enumeração de usuários
+            return;
+        }
+        // TODO: Implementar envio de email real
+        System.out.println("Email de recuperação enviado para: " + email);
+    }
+}

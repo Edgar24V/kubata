@@ -1,0 +1,56 @@
+name: RH PostgreSQL staging startup validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rh-postgresql-staging-startup
+  cancel-in-progress: false
+
+jobs:
+  rh-staging-startup:
+    name: Start complete RH application against PostgreSQL staging
+    runs-on: ubuntu-latest
+    environment: rh-staging
+    timeout-minutes: 30
+    env:
+      KUBATA_RH_STAGING_DB_URL: ${{ secrets.KUBATA_RH_STAGING_DB_URL }}
+      KUBATA_RH_STAGING_DB_USERNAME: ${{ secrets.KUBATA_RH_STAGING_DB_USERNAME }}
+      KUBATA_RH_STAGING_DB_PASSWORD: ${{ secrets.KUBATA_RH_STAGING_DB_PASSWORD }}
+      KUBATA_RH_STAGING_DB_SCHEMA: ${{ secrets.KUBATA_RH_STAGING_DB_SCHEMA }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Require staging credentials and schema
+        shell: bash
+        run: |
+          set -euo pipefail
+          for variable in KUBATA_RH_STAGING_DB_URL KUBATA_RH_STAGING_DB_USERNAME KUBATA_RH_STAGING_DB_PASSWORD; do
+            if [[ -z "${!variable:-}" ]]; then
+              echo "::error::Missing GitHub Environment secret: ${variable}"
+              exit 1
+            fi
+          done
+          if [[ "${KUBATA_RH_STAGING_DB_URL}" != jdbc:postgresql://* ]]; then
+            echo "::error::The staging URL must use jdbc:postgresql://"
+            exit 1
+          fi
+          echo "KUBATA_RH_STAGING_DB_SCHEMA=${KUBATA_RH_STAGING_DB_SCHEMA:-public}" >> "$GITHUB_ENV"
+
+      - name: Run complete RH Spring Boot startup with Hibernate validation
+        run: >
+          mvn -B -pl rh -am
+          -Dtest=PostgresRhApplicationStartupTest
+          -Dsurefire.failIfNoSpecifiedTests=false
+          test

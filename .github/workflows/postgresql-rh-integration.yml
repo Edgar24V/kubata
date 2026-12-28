@@ -1,0 +1,51 @@
+name: PostgreSQL RH Migration Integration
+
+on:
+  push:
+    branches: [ "fix/*" ]
+    paths:
+      - "rh/**"
+      - "faturacao/src/main/resources/db/migration/postgresql/**"
+      - "faturacao/src/test/resources/application-test.properties"
+      - ".github/workflows/postgresql-rh-integration.yml"
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - "rh/**"
+      - "faturacao/src/main/resources/db/migration/postgresql/**"
+      - "faturacao/src/test/resources/application-test.properties"
+      - ".github/workflows/postgresql-rh-integration.yml"
+
+jobs:
+  postgres-rh-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: kubata_rh_ci
+          POSTGRES_USER: kubata_ci
+          POSTGRES_PASSWORD: kubata_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kubata_ci -d kubata_rh_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Align Faturação accounting IDs and execute RH migrations on PostgreSQL 16
+        env:
+          KUBATA_TEST_DB_URL: jdbc:postgresql://localhost:5432/kubata_rh_ci
+          KUBATA_TEST_DB_USERNAME: kubata_ci
+          KUBATA_TEST_DB_PASSWORD: kubata_ci_password
+        run: mvn -B -pl rh -am -Dtest=PostgresMigrationExecutionTest -Dsurefire.failIfNoSpecifiedTests=false test

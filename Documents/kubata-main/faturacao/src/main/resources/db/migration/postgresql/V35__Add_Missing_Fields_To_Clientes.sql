@@ -1,0 +1,10 @@
+-- Adiciona campos faltantes à tabela de clientes (PostgreSQL)
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS data_nascimento DATE;
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS genero VARCHAR(20);
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS estado_civil VARCHAR(20);
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS passaporte VARCHAR(20);
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS provincia VARCHAR(50);
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS municipio VARCHAR(50);
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS categoria_cliente VARCHAR(50);
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS limite_credito DECIMAL(19, 2);
+ALTER TABLE clientes ADD COLUMN IF NOT EXISTS estatuto VARCHAR(50);
