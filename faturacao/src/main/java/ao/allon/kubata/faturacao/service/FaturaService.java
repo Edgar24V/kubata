@@ -254,10 +254,12 @@ public class FaturaService {
             throw new IllegalArgumentException("Seleccione o cliente/destinatário antes de gravar o documento.");
         }
         if (fatura.getDataEmissao() == null) {
-            throw new IllegalArgumentException("A data de emissão é obrigatória.");
+            fatura.setDataEmissao(LocalDate.now());
         }
         if (fatura.getDataVencimento() == null) {
-            fatura.setDataVencimento(fatura.getDataEmissao());
+            fatura.setDataVencimento(
+                    resolverVencimento(fatura.getDataEmissao(), fatura.getCondicaoPagamento())
+            );
         }
 
         if (fatura.getId() != null) {
