@@ -4,6 +4,7 @@ import ao.allon.kubata.core.events.RecebimentoRegistadoEvent;
 import ao.allon.kubata.faturacao.domain.Fatura;
 import ao.allon.kubata.faturacao.domain.Recibo;
 import ao.allon.kubata.faturacao.domain.ReciboAlocacao;
+import ao.allon.kubata.faturacao.domain.enums.MetodoPagamento;
 import ao.allon.kubata.faturacao.repository.FaturaRepository;
 import ao.allon.kubata.faturacao.repository.ReciboAlocacaoRepository;
 import ao.allon.kubata.faturacao.repository.ReciboRepository;
@@ -76,41 +77,83 @@ public class ReciboService {
 
     @Transactional
     public Recibo registrar(Long faturaId, BigDecimal valor, String referencia, String observacoes) {
-        return registrarMulti(faturaId, List.of(new AlocacaoItem(faturaId, valor)), referencia, observacoes);
+        return registrar(faturaId, valor, MetodoPagamento.DINHEIRO, LocalDate.now(), referencia, observacoes);
     }
 
     @Transactional
-    public Recibo registrarMulti(Long principalFaturaId, List<AlocacaoItem> alocacoes, String referencia, String observacoes) {
+    public Recibo registrar(Long faturaId, BigDecimal valor, MetodoPagamento metodoPagamento,
+                            LocalDate dataRecebimento, String referencia, String observacoes) {
+        return registrarMulti(
+                faturaId,
+                List.of(new AlocacaoItem(faturaId, valor)),
+                metodoPagamento,
+                dataRecebimento,
+                referencia,
+                observacoes
+        );
+    }
+
+    @Transactional
+    public Recibo registrarMulti(Long principalFaturaId, List<AlocacaoItem> alocacoes,
+                                 String referencia, String observacoes) {
+        return registrarMulti(principalFaturaId, alocacoes, MetodoPagamento.DINHEIRO,
+                LocalDate.now(), referencia, observacoes);
+    }
+
+    @Transactional
+    public Recibo registrarMulti(Long principalFaturaId, List<AlocacaoItem> alocacoes,
+                                 MetodoPagamento metodoPagamento, LocalDate dataRecebimento,
+                                 String referencia, String observacoes) {
         if (alocacoes == null || alocacoes.isEmpty()) {
-            throw new IllegalArgumentException("Nenhuma linha de alocação");
+            throw new IllegalArgumentException("Adicione pelo menos uma factura à alocação do recibo.");
         }
+
         BigDecimal total = BigDecimal.ZERO;
         List<Fatura> faturas = new ArrayList<>();
         for (AlocacaoItem it : alocacoes) {
-            if (it.valor == null || it.valor.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException("Valor inválido na alocação");
+            if (it == null || it.faturaId == null) {
+                throw new IllegalArgumentException("Seleccione a factura de cada linha do recibo.");
             }
+            if (it.valor == null || it.valor.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("O valor de cada alocação deve ser superior a zero.");
+            }
+
             Fatura f = faturaRepository.findById(it.faturaId)
-                    .orElseThrow(() -> new IllegalArgumentException("Fatura não encontrada: " + it.faturaId));
+                    .orElseThrow(() -> new IllegalArgumentException("Factura não encontrada: " + it.faturaId));
             if (f.getTipoDocumento() != null && !f.getTipoDocumento().permiteRecibo()) {
                 throw new IllegalStateException(
-                        "Conforme as normas da AGT, não é permitido emitir Recibo (RC) sobre "
+                        "A emissão de Recibo (RC) não é permitida sobre "
                                 + f.getTipoDocumento().getDescricao() + " (" + f.getTipoDocumento().getCodigo() + "). "
-                                + "Apenas Faturas (FT) e Notas de Débito (ND) em aberto admitem emissão de Recibo."
+                                + "Apenas Facturas (FT) e Notas de Débito (ND) podem receber RC."
                 );
             }
             if (f.getStatus() == ao.allon.kubata.faturacao.domain.enums.StatusFatura.CANCELADA
                     || f.getStatus() == ao.allon.kubata.faturacao.domain.enums.StatusFatura.NULA) {
                 throw new IllegalStateException(
-                        "Não é permitido emitir Recibo (RC) para um documento cancelado ou anulado ("
-                                + f.getNumero() + ")."
+                        "Não é permitido emitir Recibo (RC) para o documento cancelado/anulado "
+                                + f.getNumero() + "."
                 );
             }
+
+            // Impede recibos acima do saldo em aberto; evita que uma gravação
+            // aparente sucesso mas deixe o saldo do cliente incoerente.
+            if (f.getTotal() != null) {
+                BigDecimal recebido = totalRecebidoFatura(f.getId());
+                BigDecimal emAberto = f.getTotal().subtract(recebido);
+                if (it.valor.compareTo(emAberto) > 0) {
+                    throw new IllegalArgumentException(
+                            "O valor do recibo (" + it.valor + ") excede o saldo em aberto da factura "
+                                    + f.getNumero() + " (" + emAberto.max(BigDecimal.ZERO) + ")."
+                    );
+                }
+            }
+
             faturas.add(f);
             total = total.add(it.valor);
         }
+
         Fatura principal = faturas.stream()
-                .filter(f -> f.getId().equals(principalFaturaId))
+                .filter(f -> f.getId() != null && f.getId().equals(principalFaturaId))
                 .findFirst()
                 .orElse(faturas.get(0));
 
@@ -118,8 +161,10 @@ public class ReciboService {
         r.setNumero(gerarNumeroRecibo());
         r.setFatura(principal);
         r.setValor(total);
-        r.setReferencia(referencia);
-        r.setObservacoes(observacoes);
+        r.setMetodoPagamento(metodoPagamento != null ? metodoPagamento : MetodoPagamento.DINHEIRO);
+        r.setDataRecebimento(dataRecebimento != null ? dataRecebimento : LocalDate.now());
+        r.setReferencia(referencia != null ? referencia.trim() : null);
+        r.setObservacoes(observacoes != null ? observacoes.trim() : null);
         Recibo salvo = reciboRepository.save(r);
 
         List<ReciboAlocacao> linhas = new ArrayList<>();
@@ -129,9 +174,8 @@ public class ReciboService {
         }
         reciboAlocacaoRepository.saveAll(linhas);
 
-        // Publica o evento de domínio. Os módulos de Tesouraria e Contabilidade
-        // reagem através dos respetivos listeners, dentro da mesma transação:
-        // qualquer falha reverte o registo do recibo integralmente.
+        // Publica o evento dentro da mesma transação: qualquer falha de Tesouraria
+        // ou Contabilidade reverte o recibo e as respectivas alocações.
         eventPublisher.publishEvent(new RecebimentoRegistadoEvent(
                 salvo.getId(),
                 salvo.getNumero(),
