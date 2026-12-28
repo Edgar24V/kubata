@@ -340,6 +340,10 @@ public class FaturaService {
 
     private void preencherDadosFiscais(ItemFatura item) {
         if (item.getProduto() != null) {
+            // Herda a taxa fiscal configurada no produto quando a linha ainda não a definiu.
+            if (item.getPercentualIva() == null) {
+                item.setPercentualIva(item.getProduto().getPercentualIva());
+            }
             // Se o item tem produto, usar dados do produto se não estiverem preenchidos no item
             if (item.getCodigoIsencao() == null && item.getProduto().getImposto() != null) {
                 item.setCodigoIsencao(item.getProduto().getImposto().getCodigoIsencao());
