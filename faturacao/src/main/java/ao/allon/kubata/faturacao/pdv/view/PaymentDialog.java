@@ -99,8 +99,12 @@ public class PaymentDialog extends BorderPane {
         setMaxSize(Double.MAX_VALUE, Double.MAX_VALUE);
         setStyle("-fx-background-color: #FFFFFF;");
 
-        VBox leftPane = createMethodsPane();
+        // Inicializa primeiro os componentes do painel de detalhes.
+        // createMethodsPane() selecciona o método inicial e dispara o listener,
+        // que chama updateDynamicContent()/updateSummary(); por isso os labels
+        // do TPA e do resumo têm de existir antes dessa selecção.
         VBox centerPane = createDetailsPane();
+        VBox leftPane = createMethodsPane();
 
         setLeft(leftPane);
         setCenter(centerPane);
