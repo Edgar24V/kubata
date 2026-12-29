@@ -15,6 +15,8 @@
 	</style>
 	<style name="KDocTotal" fontSize="11" isBold="true" forecolor="#0A6B4A"/>
 	<style name="KDocFooter" fontSize="7" forecolor="#78909C"/>
+	<!-- Cabeçalho das colunas: estilo referenciado na banda columnHeader. -->
+	<style name="KDocColumnHeader" fontName="DejaVu Sans" fontSize="8" isBold="true" forecolor="#FFFFFF"/>
 
 	
 	<!-- Parameters -->
