@@ -38,6 +38,7 @@ public class DocumentoEstadoService {
 
     @Transactional
     public Fatura gerarDuplicado(Fatura faturaOriginal, Long usuarioId, String motivo) {
+        faturaOriginal = carregarOriginalComItens(faturaOriginal);
         if (faturaOriginal.getEstadoDocumento() == EstadoDocumento.DUPLICADO) {
             throw new IllegalStateException("Não é possível gerar duplicado de um documento que já é duplicado.");
         }
@@ -61,6 +62,7 @@ public class DocumentoEstadoService {
 
     @Transactional
     public Fatura gerarSegundaVia(Fatura faturaOriginal, Long usuarioId, String motivo) {
+        faturaOriginal = carregarOriginalComItens(faturaOriginal);
         if (faturaOriginal.getEstadoDocumento() == EstadoDocumento.SEGUNDA_VIA) {
             throw new IllegalStateException("Não é possível gerar segunda via de um documento que já é segunda via.");
         }
@@ -128,6 +130,20 @@ public class DocumentoEstadoService {
 
     public String getCodigoSAFT(Fatura fatura) {
         return fatura.getEstadoDocumento().getCodigo();
+    }
+
+    /**
+     * Recarrega o documento dentro da transação com as linhas já inicializadas.
+     * A instância recebida pela UI pode estar detached e não deve ser usada para
+     * percorrer colecções LAZY.
+     */
+    private Fatura carregarOriginalComItens(Fatura referencia) {
+        if (referencia == null || referencia.getId() == null) {
+            throw new IllegalArgumentException("É necessário indicar uma factura guardada para gerar uma cópia.");
+        }
+        return faturaRepository.findByIdWithItens(referencia.getId())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Factura original não encontrada: " + referencia.getId()));
     }
 
     private Fatura criarCopia(Fatura original, EstadoDocumento estado, Long usuarioId, String motivo) {
