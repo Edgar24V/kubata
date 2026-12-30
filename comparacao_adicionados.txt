@@ -1,0 +1,5 @@
+﻿admin/src/main/java/ao/allon/kubata/admin/view/PlataformaCentroView.java
+admin/src/main/java/ao/allon/kubata/admin/view/TableExampleView.java
+faturacao/backups/backup_20261230_142651.sql
+faturacao/backups/backup_20261230_143347.sql
+kubata-pdv-ui/src/main/java/ao/allon/kubata/pdvui/view/PdvPaymentDialog.java
