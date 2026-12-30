@@ -202,6 +202,11 @@ public class MainController extends StackPane {
         loginScene.setFill(Color.TRANSPARENT);
         ThemeManager.applyTheme(loginScene);
         loginStage.setScene(loginScene);
+        loginStage.setTitle("Kubata RH — Acesso");
+        loginStage.setMinWidth(420);
+        loginStage.setMinHeight(380);
+        loginStage.setResizable(true);
+        ao.allon.kubata.core.ui.util.KubataBrand.applyWindowIcons(loginStage);
         loginStage.centerOnScreen();
         loginStage.show();
     }

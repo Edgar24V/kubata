@@ -317,6 +317,124 @@ public final class AlertUtils {
         }
     }
 
+    /**
+     * Verifica se a exceção (ou alguma causa encadeada) é um erro de impressora.
+     */
+    public static boolean isPrinterAccessDenied(Throwable ex) {
+        Throwable cur = ex;
+        while (cur != null) {
+            String msg = cur.getMessage() == null ? "" : cur.getMessage().toLowerCase(java.util.Locale.ROOT);
+            boolean isPrinter = cur instanceof java.awt.print.PrinterException
+                    || cur.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT).contains("printer");
+            if (isPrinter && (msg.contains("acesso negado") || msg.contains("access denied"))) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+
+    /**
+     * Abre um modal explicativo amigável para erros de impressora (especialmente
+     * {@code PrinterException: Acesso negado}) com as causas mais prováveis e os
+     * passos exactos para resolver no Windows / PDV.
+     */
+    public static void showPrinterErrorModal(String title, String printerName, Throwable error) {
+        Platform.runLater(() -> {
+            boolean accessDenied = isPrinterAccessDenied(error);
+            String printerLabel = (printerName == null || printerName.isBlank())
+                    ? "Impressora predefinida do Windows"
+                    : printerName;
+
+            String causeText = accessDenied
+                    ? "O Windows recusou o acesso à impressora \"" + printerLabel + "\" ao iniciar o trabalho de impressão (Acesso negado).\n\n"
+                    + "Isto não é um erro na fatura — o documento foi gravado normalmente."
+                    : "Não foi possível enviar o documento para a impressora \"" + printerLabel + "\".\n\n"
+                    + (error != null && error.getMessage() != null ? error.getMessage() : "Erro de impressão desconhecido.");
+
+            String stepsText = accessDenied
+                    ? "1. Impressora virtual: No Windows (Definições → Impressoras e scanners), confirme se a impressora predefinida não é 'Microsoft Print to PDF', 'OneNote' ou 'XPS'. A impressão silenciosa do PDV exige uma impressora física/térmica.\n\n"
+                    + "2. Permissões: Abra Propriedades da impressora → separador Segurança e garanta que o utilizador atual tem a permissão 'Imprimir' marcada como Permitir.\n\n"
+                    + "3. Reiniciar o Spooler: Abra o PowerShell/CMD como Administrador e execute:\n"
+                    + "   net stop spooler\n"
+                    + "   del /Q /F %systemroot%\\System32\\spool\\PRINTERS\\*\n"
+                    + "   net start spooler\n\n"
+                    + "4. Alternativa imediata: Ative a opção de pré-visualização no PDV para abrir o talão no ecrã e imprimir manualmente."
+                    : "1. Verifique se a impressora está ligada, com papel e online.\n"
+                    + "2. Confirme se a impressora correta está selecionada nas definições do PDV.\n"
+                    + "3. Faça uma página de teste nas Definições de Impressoras do Windows.\n"
+                    + "4. Se necessário, ative a pré-visualização no PDV para imprimir manualmente.";
+
+            VBox whyBox = new VBox(5);
+            whyBox.setPadding(new Insets(10, 12, 10, 12));
+            whyBox.setStyle("-fx-background-color: #FEF2F2; -fx-border-color: #FECACA; -fx-border-radius: 6; -fx-background-radius: 6;");
+            Label whyTitle = new Label(accessDenied ? "O que aconteceu? (Acesso negado pela impressora)" : "O que aconteceu?");
+            whyTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #991B1B;");
+            Label whyText = new Label(causeText);
+            whyText.setWrapText(true);
+            whyText.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #374151;");
+            whyBox.getChildren().addAll(whyTitle, whyText);
+
+            VBox howBox = new VBox(5);
+            howBox.setPadding(new Insets(10, 12, 10, 12));
+            howBox.setStyle("-fx-background-color: #F0FDF4; -fx-border-color: #BBF7D0; -fx-border-radius: 6; -fx-background-radius: 6;");
+            Label howTitle = new Label("Como resolver");
+            howTitle.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #166534;");
+            Label howText = new Label(stepsText);
+            howText.setWrapText(true);
+            howText.setStyle("-fx-font-size: 12px; -fx-text-fill: #374151;");
+            howBox.getChildren().addAll(howTitle, howText);
+
+            StringWriter sw = new StringWriter();
+            if (error != null) {
+                error.printStackTrace(new PrintWriter(sw));
+            }
+            String details = sw.toString();
+
+            Button btnCopy = new Button("Copiar detalhes técnicos", IconUtils.icon(Feather.COPY, IconUtils.SIZE_SMALL));
+            btnCopy.getStyleClass().addAll(Styles.BUTTON_OUTLINED);
+            btnCopy.setOnAction(e -> {
+                ClipboardContent content = new ClipboardContent();
+                content.putString(details);
+                Clipboard.getSystemClipboard().setContent(content);
+                btnCopy.setText("Copiado!");
+            });
+
+            VBox body = new VBox(12, whyBox, howBox);
+            if (!details.isBlank()) {
+                body.getChildren().add(btnCopy);
+            }
+            body.setPadding(new Insets(4, 0, 2, 0));
+
+            String modalTitle = (title == null || title.isBlank())
+                    ? (accessDenied ? "Impressora: Acesso negado" : "Erro de impressão")
+                    : title;
+
+            ModalManager mm = modalManagerOrNull();
+            if (mm != null) {
+                mm.showModal(
+                        body,
+                        new ModalManager.ModalConfig()
+                                .title(modalTitle)
+                                .icon(Feather.PRINTER)
+                                .tone(ModalManager.ModalTone.WARNING)
+                                .size(600, 440)
+                                .minSize(480, 320)
+                                .scrollable(true)
+                                .singleButton("Entendido")
+                );
+                return;
+            }
+            getModalServiceOrThrow().create()
+                    .title(modalTitle)
+                    .content(buildMessageContent(icon(Feather.PRINTER, Styles.WARNING),
+                            accessDenied ? "Acesso negado à impressora" : "Erro de impressão", null, body))
+                    .dynamicSize()
+                    .withCloseButton()
+                    .buildAndShow();
+        });
+    }
+
     public static void showException(String title, String header, Exception ex) {
         Platform.runLater(() -> {
             StringWriter sw = new StringWriter();

@@ -1592,10 +1592,34 @@ public class PdvController {
                 return;
             }
             String printer = selectedPrinterName != null ? selectedPrinterName : getDefaultPrinterName();
-            invoiceReportService.printJasper(jp, printer);
+            try {
+                invoiceReportService.printJasper(jp, printer);
+            } catch (NoPrinterFoundException npf) {
+                modalService.create()
+                        .title("Impressora não encontrada")
+                        .content(new javafx.scene.control.Label("Nenhuma impressora encontrada ou selecionada. Deseja abrir o Visualizador de Relatório?"))
+                        .autoSize()
+                        .withConfirmButton("Abrir Visualizador", () -> {
+                            jasperReportService.showReport(jp);
+                            return true;
+                        })
+                        .withCancelButton("Cancelar")
+                        .buildAndShow();
+            } catch (Exception printEx) {
+                if (AlertUtils.isPrinterAccessDenied(printEx)) {
+                    AlertUtils.showPrinterErrorModal("Impressão (Duplicado): Acesso negado", printer, printEx);
+                } else {
+                    AlertUtils.showPrinterErrorModal("Erro na Impressão (Duplicado)", printer, printEx);
+                }
+            }
         } catch (Exception e) {
-            AlertUtils.showExceptionAlert("Erro na Impressão (Duplicado)",
-                    "Não foi possível imprimir a 2ª via (DUPLICADO) para o cliente.", e);
+            if (AlertUtils.isPrinterAccessDenied(e)) {
+                AlertUtils.showPrinterErrorModal("Impressão (Duplicado): Acesso negado",
+                        selectedPrinterName != null ? selectedPrinterName : getDefaultPrinterName(), e);
+            } else {
+                AlertUtils.showExceptionAlert("Erro na Impressão (Duplicado)",
+                        "Não foi possível imprimir a 2ª via (DUPLICADO) para o cliente.", e);
+            }
         }
     }
 
@@ -1674,10 +1698,21 @@ public class PdvController {
                         })
                         .withCancelButton("Cancelar")
                         .buildAndShow();
+            } catch (Exception printEx) {
+                AlertUtils.showPrinterErrorModal(
+                        AlertUtils.isPrinterAccessDenied(printEx)
+                                ? "Impressão: Acesso negado"
+                                : "Erro na Impressão",
+                        printer, printEx);
             }
 
         } catch (Exception e) {
-            AlertUtils.showExceptionAlert("Erro na Impressão", "Falha ao imprimir fatura térmica.", e);
+            if (AlertUtils.isPrinterAccessDenied(e)) {
+                AlertUtils.showPrinterErrorModal("Impressão: Acesso negado",
+                        selectedPrinterName != null ? selectedPrinterName : getDefaultPrinterName(), e);
+            } else {
+                AlertUtils.showExceptionAlert("Erro na Impressão", "Falha ao imprimir fatura térmica.", e);
+            }
         }
     }
     

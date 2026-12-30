@@ -56,7 +56,7 @@ public class PdvJavaFxApplication extends Application {
     public void switchToLogin() {
         stage.setResizable(true);
         stage.setMaximized(false);
-        stage.setMinWidth(520);
+        stage.setMinWidth(420);
         stage.setMinHeight(380);
 
         KubataLoginView loginView = new KubataLoginView(

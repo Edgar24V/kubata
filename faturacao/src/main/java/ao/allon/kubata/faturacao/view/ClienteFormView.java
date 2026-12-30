@@ -66,6 +66,8 @@ public class ClienteFormView extends BorderPane {
         this.onSaved  = onSaved;
 
         setPadding(new Insets(0));
+        setMinSize(540, 420);
+        setPrefSize(760, 620);
         setTop(buildFormHeader());
         setCenter(buildContent());
         setBottom(buildFooter());
@@ -106,25 +108,31 @@ public class ClienteFormView extends BorderPane {
 
     // ── Conteúdo (Scrollable Cards) ──────────────────────────────────────────
     private Node buildContent() {
-        VBox container = new VBox(20);
-        container.setPadding(new Insets(20));
+        VBox container = new VBox(16);
+        container.setPadding(new Insets(18, 22, 22, 22));
         container.getChildren().addAll(
-            createSection("Dados Pessoais", buildSectionPessoal()),
-            createSection("Contactos", buildSectionContacto()),
-            createSection("Dados Comerciais", buildSectionComercial())
+            createSection("Dados Pessoais", Feather.USER, buildSectionPessoal()),
+            createSection("Contactos & Localização", Feather.MAP_PIN, buildSectionContacto()),
+            createSection("Dados Comerciais", Feather.BRIEFCASE, buildSectionComercial())
         );
 
         ScrollPane sp = new ScrollPane(container);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        // sp.getStyleClass().add(Styles.EDGE_TO_EDGE);
+        sp.setStyle("-fx-background-color: transparent; -fx-border-width: 0;");
         return sp;
     }
 
-    private Card createSection(String title, Node content) {
+    private Card createSection(String title, Feather icon, Node content) {
         Card card = new Card();
         card.getStyleClass().add(Styles.ELEVATED_1);
-        card.setHeader(new Label(title));
+        FontIcon fi = new FontIcon(icon);
+        fi.setIconSize(15);
+        fi.getStyleClass().add(Styles.ACCENT);
+        Label hdr = new Label(title, fi);
+        hdr.setGraphicTextGap(8);
+        hdr.setStyle("-fx-font-weight: bold; -fx-font-size: 13px;");
+        card.setHeader(hdr);
         card.setBody(content);
         return card;
     }
@@ -213,7 +221,9 @@ public class ClienteFormView extends BorderPane {
         g.addRow(r++, formLabel("Categoria",  Feather.TAG),             txtCategoria,
                       formLabel("Limite Crédito", Feather.DOLLAR_SIGN), txtLimite);
 
-        Label nota = new Label("ℹ️  O limite de crédito define o valor máximo de dívida permitido para este cliente.");
+        Label nota = new Label("O limite de crédito define o valor máximo em aberto permitido para este cliente.");
+        nota.setGraphic(new FontIcon(Feather.INFO));
+        nota.setGraphicTextGap(6);
         nota.getStyleClass().addAll(Styles.TEXT_MUTED, Styles.SMALL);
         nota.setWrapText(true);
         span(nota, g, r, 0, 4);
@@ -223,19 +233,24 @@ public class ClienteFormView extends BorderPane {
 
     // ── Footer ────────────────────────────────────────────────────────────────
     private HBox buildFooter() {
-        Button btnSalvar = new Button("Guardar", new FontIcon(Feather.SAVE));
+        Label hint = new Label("* Campos obrigatórios");
+        hint.getStyleClass().addAll(Styles.TEXT_MUTED, Styles.SMALL);
+
+        Button btnRepor = new Button("Repor", new FontIcon(Feather.ROTATE_CCW));
+        btnRepor.getStyleClass().add(Styles.BUTTON_OUTLINED);
+        btnRepor.setOnAction(e -> preload());
+
+        Button btnSalvar = new Button(original == null ? "Criar Cliente" : "Guardar Alterações", new FontIcon(Feather.SAVE));
         btnSalvar.getStyleClass().addAll(Styles.SUCCESS);
         btnSalvar.setDefaultButton(true);
         btnSalvar.setOnAction(e -> handleSave());
 
-       
-
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox footer = new HBox(10, spacer, btnSalvar);
+        HBox footer = new HBox(10, hint, spacer, btnRepor, btnSalvar);
         footer.setAlignment(Pos.CENTER_RIGHT);
-        footer.setPadding(new Insets(15, 20, 15, 20));
+        footer.setPadding(new Insets(12, 22, 14, 22));
         footer.setStyle("-fx-border-color: -color-border-default; -fx-border-width: 1 0 0 0; -fx-background-color: -color-bg-default;");
         return footer;
     }
@@ -344,11 +359,21 @@ public class ClienteFormView extends BorderPane {
         c.setCategoriaCliente(emptyOrNull(txtCategoria.getText()));
         try {
             String lim = txtLimite.getText();
-            c.setLimiteCredito(lim != null && !lim.isBlank()
-                    ? new java.math.BigDecimal(lim.replace(",","."))
-                    : java.math.BigDecimal.ZERO);
-        } catch (Exception ex) {
-            c.setLimiteCredito(java.math.BigDecimal.ZERO);
+            if (lim != null && !lim.isBlank()) {
+                java.math.BigDecimal valor = new java.math.BigDecimal(lim.trim().replace(",", "."));
+                if (valor.compareTo(java.math.BigDecimal.ZERO) < 0) {
+                    AlertUtils.showWarningAlert("Validação", "O limite de crédito não pode ser negativo.");
+                    txtLimite.requestFocus();
+                    return;
+                }
+                c.setLimiteCredito(valor);
+            } else {
+                c.setLimiteCredito(java.math.BigDecimal.ZERO);
+            }
+        } catch (NumberFormatException ex) {
+            AlertUtils.showWarningAlert("Validação", "Informe um valor numérico válido para o limite de crédito.");
+            txtLimite.requestFocus();
+            return;
         }
         c.setEstatuto(cbEstatuto.getValue());
 
@@ -367,14 +392,18 @@ public class ClienteFormView extends BorderPane {
     // ══════════════════════════════════════════════════════════════════════════
     private static GridPane sectionGrid() {
         GridPane g = new GridPane();
-        g.setHgap(15);
-        g.setVgap(15);
-        g.setPadding(new Insets(15));
-        
-        ColumnConstraints c1 = new ColumnConstraints(100);
-        ColumnConstraints c2 = new ColumnConstraints(); c2.setHgrow(Priority.ALWAYS);
-        ColumnConstraints c3 = new ColumnConstraints(100);
-        ColumnConstraints c4 = new ColumnConstraints(); c4.setHgrow(Priority.ALWAYS);
+        g.setHgap(14);
+        g.setVgap(14);
+        g.setPadding(new Insets(12));
+
+        ColumnConstraints c1 = new ColumnConstraints();
+        c1.setMinWidth(112);
+        ColumnConstraints c2 = new ColumnConstraints();
+        c2.setHgrow(Priority.ALWAYS);
+        ColumnConstraints c3 = new ColumnConstraints();
+        c3.setMinWidth(112);
+        ColumnConstraints c4 = new ColumnConstraints();
+        c4.setHgrow(Priority.ALWAYS);
         g.getColumnConstraints().addAll(c1, c2, c3, c4);
         return g;
     }

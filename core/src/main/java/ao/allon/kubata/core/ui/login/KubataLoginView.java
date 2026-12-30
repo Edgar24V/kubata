@@ -78,7 +78,12 @@ public class KubataLoginView {
     private static final double COMPACT_WIDTH = 760;
 
     /** Altura abaixo da qual os textos de apoio são dispensados. */
-    private static final double SHORT_HEIGHT = 520;
+    private static final double SHORT_HEIGHT = 540;
+
+    /** Dimensões mínimas seguras para o redimensionamento pela borda. */
+    private static final double MIN_WINDOW_WIDTH = 400;
+    private static final double MIN_WINDOW_HEIGHT = 380;
+    private static final double RESIZE_BORDER = 7;
 
     private static final DateTimeFormatter SINCE_FORMAT =
             DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm");
@@ -108,8 +113,11 @@ public class KubataLoginView {
     private Region backdrop;
 
     private VBox card;
+    private HBox headerBar;
     private VBox brandingPane;
     private VBox formPane;
+    private ScrollPane formScroll;
+    private HBox compactBrandBanner;
     private VBox securityCard;
     private Label brandingDescription;
     private Label buildLabel;
@@ -121,6 +129,7 @@ public class KubataLoginView {
     private HBox maintenanceBanner;
     private Label maintenanceText;
 
+    private HBox emailShell;
     private TextField emailField;
     private PasswordField passwordField;
     private TextField passwordVisibleField;
@@ -134,6 +143,8 @@ public class KubataLoginView {
     private String rememberedEmailValue = "";
 
     private Button loginButton;
+    private String loginButtonDefaultText;
+    private Node loginButtonDefaultGraphic;
     private ProgressIndicator loading;
     private ToggleButton showPasswordBtn;
     private ToggleButton themeToggleButton;
@@ -155,8 +166,17 @@ public class KubataLoginView {
     private double xOffset;
     private double yOffset;
 
+    private double resizeStartX;
+    private double resizeStartY;
+    private double resizeStartStageX;
+    private double resizeStartStageY;
+    private double resizeStartStageW;
+    private double resizeStartStageH;
+    private String resizeDirection = "";
+
     private boolean compactLayout;
     private boolean shortLayout;
+    private boolean layoutInitialized;
 
     public KubataLoginView(LoginViewConfig config,
                            AuthService authService,
@@ -175,12 +195,12 @@ public class KubataLoginView {
 
     /**
      * Dimensão recomendada para a janela de autenticação, relativa ao ecrã,
-     * para nunca ocupar a totalidade do monitor.
+     * adaptando-se tanto a ecrãs compactos como a monitores amplos.
      */
     public static javafx.geometry.Dimension2D recommendedSceneSize() {
         javafx.geometry.Rectangle2D vb = Screen.getPrimary().getVisualBounds();
-        double width = clamp(vb.getWidth() * 0.58, 680, 820);
-        double height = clamp(vb.getHeight() * 0.62, 460, 520);
+        double width = Math.min(vb.getWidth() * 0.90, clamp(vb.getWidth() * 0.64, 760, 920));
+        double height = Math.min(vb.getHeight() * 0.90, clamp(vb.getHeight() * 0.72, 540, 640));
         return new javafx.geometry.Dimension2D(width, height);
     }
 
@@ -241,9 +261,16 @@ public class KubataLoginView {
         });
 
         installRoundedWindow(root);
-        installWindowDragging(root, stage);
+        installWindowDragging(headerBar, backdrop, stage);
+        installWindowResizing(root, stage);
         installSubmitShortcut(root);
         installCapsLockDetector(root);
+
+        stage.setOnHidden(event -> {
+            if (!executor.isShutdown()) {
+                executor.shutdownNow();
+            }
+        });
 
         refreshMaintenanceNotice();
         animateEntrance(card);
@@ -254,20 +281,39 @@ public class KubataLoginView {
     }
 
     /**
-     * O cartão acompanha a janela: o preferred deriva do tamanho da cena e o
-     * maximum segue o preferred, para que a janela deixe de o congelar no
-     * arranque (min e max fixos era o defeito do desenho anterior).
+     * O cartão acompanha a janela de forma fluida: reduz margens em ecrãs
+     * pequenos, expande até uma largura confortável em ecrãs grandes e ocupa
+     * todo o ecrã quando maximizado.
      */
     private void bindCardToScene(Region root) {
-        card.setMinSize(560, 400);
-        card.setMaxSize(820, 520);
+        card.setMinSize(0, 0);
+        card.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
 
-        card.prefWidthProperty().bind(Bindings.createDoubleBinding(
-                () -> clamp(root.getWidth() - 64, 560, 820),
-                root.widthProperty()));
-        card.prefHeightProperty().bind(Bindings.createDoubleBinding(
-                () -> clamp(root.getHeight() - 64, 400, 520),
-                root.heightProperty()));
+        javafx.geometry.Dimension2D initial = recommendedSceneSize();
+
+        card.prefWidthProperty().bind(Bindings.createDoubleBinding(() -> {
+            double rw = root.getWidth();
+            if (rw <= 0) {
+                return Math.max(320, Math.min(initial.getWidth() - 32, 960));
+            }
+            if (windowMaximized) {
+                return rw;
+            }
+            double margin = rw < 640 ? 12 : 36;
+            return Math.max(280, Math.min(rw - margin, 980));
+        }, root.widthProperty()));
+
+        card.prefHeightProperty().bind(Bindings.createDoubleBinding(() -> {
+            double rh = root.getHeight();
+            if (rh <= 0) {
+                return Math.max(320, Math.min(initial.getHeight() - 32, 680));
+            }
+            if (windowMaximized) {
+                return rh;
+            }
+            double margin = rh < 480 ? 12 : 36;
+            return Math.max(280, Math.min(rh - margin, 720));
+        }, root.heightProperty()));
 
         root.widthProperty().addListener((obs, oldValue, width) ->
                 applyBreakpoints(width.doubleValue(), root.getHeight()));
@@ -279,29 +325,38 @@ public class KubataLoginView {
     }
 
     private void applyBreakpoints(double sceneWidth, double sceneHeight) {
-        boolean compact = sceneWidth > 0 && sceneWidth < COMPACT_WIDTH;
-        boolean shortWindow = sceneHeight > 0 && sceneHeight < SHORT_HEIGHT;
+        if (sceneWidth <= 0 || sceneHeight <= 0) {
+            return;
+        }
+        boolean compact = sceneWidth < COMPACT_WIDTH || !features.showBrandingPane();
+        boolean shortWindow = sceneHeight < SHORT_HEIGHT;
 
-        if (compact == compactLayout && shortWindow == shortLayout) {
+        if (layoutInitialized && compact == compactLayout && shortWindow == shortLayout) {
             return;
         }
 
+        layoutInitialized = true;
         compactLayout = compact;
         shortLayout = shortWindow;
 
-        if (!rootPane.getStyleClass().contains("login-compact") && compact) {
-            rootPane.getStyleClass().add("login-compact");
-        } else if (!compact) {
+        if (compact) {
+            if (!rootPane.getStyleClass().contains("login-compact")) {
+                rootPane.getStyleClass().add("login-compact");
+            }
+        } else {
             rootPane.getStyleClass().remove("login-compact");
         }
 
-        if (!rootPane.getStyleClass().contains("login-short") && shortWindow) {
-            rootPane.getStyleClass().add("login-short");
-        } else if (!shortWindow) {
+        if (shortWindow) {
+            if (!rootPane.getStyleClass().contains("login-short")) {
+                rootPane.getStyleClass().add("login-short");
+            }
+        } else {
             rootPane.getStyleClass().remove("login-short");
         }
 
         setCollapsible(brandingPane, !compact && features.showBrandingPane());
+        setCollapsible(compactBrandBanner, compact);
         setCollapsible(statusChip, !shortWindow && features.showStatusChip());
         setCollapsible(footerNote, !shortWindow);
         setCollapsible(formSubtitle, !shortWindow);
@@ -356,8 +411,9 @@ public class KubataLoginView {
         windowClip = new Rectangle();
         windowClip.widthProperty().bind(root.widthProperty());
         windowClip.heightProperty().bind(root.heightProperty());
-        windowClip.setArcWidth(28);
-        windowClip.setArcHeight(28);
+        // arcWidth/arcHeight são diâmetros: 36 = raio de 18px (igual ao cartão).
+        windowClip.setArcWidth(36);
+        windowClip.setArcHeight(36);
         root.setClip(windowClip);
     }
 
@@ -365,7 +421,7 @@ public class KubataLoginView {
         VBox shell = new VBox();
         shell.getStyleClass().add("login-card");
 
-        HBox header = createLoginHeader(stage);
+        this.headerBar = createLoginHeader(stage);
 
         VBox branding = createBrandingPane();
         this.brandingPane = branding;
@@ -379,13 +435,26 @@ public class KubataLoginView {
         VBox form = createFormPane();
         this.formPane = form;
 
+        StackPane formCenter = new StackPane(form);
+        formCenter.setAlignment(Pos.CENTER);
+        formCenter.getStyleClass().add("login-form-host");
+
+        formScroll = new ScrollPane(formCenter);
+        formScroll.setFitToWidth(true);
+        formScroll.setFitToHeight(true);
+        formScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        formScroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        formScroll.setMinSize(0, 0);
+        formScroll.getStyleClass().add("login-form-scroll");
+
         HBox body = new HBox();
         body.getStyleClass().add("login-body");
-        HBox.setHgrow(form, Priority.ALWAYS);
+        HBox.setHgrow(formScroll, Priority.ALWAYS);
+        VBox.setVgrow(body, Priority.ALWAYS);
         body.setMinHeight(0);
-        body.getChildren().addAll(branding, form);
+        body.getChildren().addAll(branding, formScroll);
 
-        shell.getChildren().addAll(header, body);
+        shell.getChildren().addAll(headerBar, body);
         return shell;
     }
 
@@ -445,7 +514,11 @@ public class KubataLoginView {
         HBox controls = createWindowBar(stage);
         headerRight.getChildren().add(controls);
 
-        // Duplo clique no cabeçalho já não maximiza: o login mantém tamanho fixo.
+        header.setOnMouseClicked(event -> {
+            if (event.getClickCount() == 2 && isHeaderTarget(event.getTarget())) {
+                toggleWindowMaximize(stage);
+            }
+        });
 
         header.getChildren().addAll(icon, titleBox, spacer, headerRight);
         return header;
@@ -479,17 +552,20 @@ public class KubataLoginView {
                 Feather.MINUS, "Minimizar", "kubata-modal-window-control",
                 () -> stage.setIconified(true));
 
-        // A janela de login tem dimensão fixa: sem opção de maximizar.
-        maximizeButton = null;
+        maximizeButton = createWindowControl(
+                Feather.MAXIMIZE_2, "Maximizar", "kubata-modal-window-control",
+                () -> toggleWindowMaximize(stage));
+        maximizeButton.setTooltip(new javafx.scene.control.Tooltip("Maximizar"));
 
         Button closeButton = createWindowControl(
                 Feather.X, "Fechar", "kubata-modal-window-control-danger",
                 () -> {
                     hideOverlay();
+                    shutdownExecutor();
                     stage.close();
                 });
 
-        bar.getChildren().addAll(minimizeButton, closeButton);
+        bar.getChildren().addAll(minimizeButton, maximizeButton, closeButton);
         return bar;
     }
 
@@ -544,10 +620,15 @@ public class KubataLoginView {
         windowMaximized = true;
         updateWindowMaximizeButton();
 
+        if (rootPane != null && !rootPane.getStyleClass().contains("login-maximized")) {
+            rootPane.getStyleClass().add("login-maximized");
+        }
         if (windowClip != null) {
             windowClip.setArcWidth(0);
             windowClip.setArcHeight(0);
         }
+        // Reavalia as ligações de largura/altura do cartão ao maximizar.
+        refreshCardSizeBinding();
     }
 
     private void restoreLoginWindow(Stage stage) {
@@ -559,10 +640,46 @@ public class KubataLoginView {
         windowMaximized = false;
         updateWindowMaximizeButton();
 
-        if (windowClip != null) {
-            windowClip.setArcWidth(28);
-            windowClip.setArcHeight(28);
+        if (rootPane != null) {
+            rootPane.getStyleClass().remove("login-maximized");
         }
+        if (windowClip != null) {
+            windowClip.setArcWidth(36);
+            windowClip.setArcHeight(36);
+        }
+        refreshCardSizeBinding();
+    }
+
+    private void refreshCardSizeBinding() {
+        if (rootPane == null || card == null) {
+            return;
+        }
+        javafx.geometry.Dimension2D initial = recommendedSceneSize();
+        card.prefWidthProperty().unbind();
+        card.prefHeightProperty().unbind();
+        card.prefWidthProperty().bind(Bindings.createDoubleBinding(() -> {
+            double rw = rootPane.getWidth();
+            if (rw <= 0) {
+                return Math.max(320, Math.min(initial.getWidth() - 32, 960));
+            }
+            if (windowMaximized) {
+                return rw;
+            }
+            double margin = rw < 640 ? 12 : 36;
+            return Math.max(280, Math.min(rw - margin, 980));
+        }, rootPane.widthProperty()));
+        card.prefHeightProperty().bind(Bindings.createDoubleBinding(() -> {
+            double rh = rootPane.getHeight();
+            if (rh <= 0) {
+                return Math.max(320, Math.min(initial.getHeight() - 32, 680));
+            }
+            if (windowMaximized) {
+                return rh;
+            }
+            double margin = rh < 480 ? 12 : 36;
+            return Math.max(280, Math.min(rh - margin, 720));
+        }, rootPane.heightProperty()));
+        rootPane.requestLayout();
     }
 
     private void updateWindowMaximizeButton() {
@@ -580,39 +697,165 @@ public class KubataLoginView {
         maximizeButton.setTooltip(new javafx.scene.control.Tooltip(label));
     }
 
+    private void updateCapsLockState() {
+        if (capsLockLabel == null) {
+            return;
+        }
+        try {
+            boolean capsOn = Toolkit.getDefaultToolkit()
+                    .getLockingKeyState(java.awt.event.KeyEvent.VK_CAPS_LOCK);
+            capsLockLabel.setText(capsOn ? "⇧ CAPS LOCK ativado" : "");
+            capsLockLabel.setManaged(capsOn);
+            capsLockLabel.setVisible(capsOn);
+        } catch (Exception ignored) {
+            // Alguns ambientes não suportam a deteção de Caps Lock.
+        }
+    }
+
     private void installCapsLockDetector(Region root) {
-        root.addEventHandler(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
-            if (capsLockLabel != null) {
-                try {
-                    boolean capsOn = Toolkit.getDefaultToolkit()
-                            .getLockingKeyState(java.awt.event.KeyEvent.VK_CAPS_LOCK);
-                    capsLockLabel.setText(capsOn ? "⇧ CAPS LOCK activado" : "");
-                    capsLockLabel.setManaged(!capsLockLabel.getText().isBlank());
-                    capsLockLabel.setVisible(!capsLockLabel.getText().isBlank());
-                } catch (Exception ignored) {
-                    // Alguns ambientes não suportam a deteção de Caps Lock.
+        // KEY_RELEASED garante o estado correto após o Caps Lock alternar no Windows.
+        root.addEventHandler(javafx.scene.input.KeyEvent.KEY_RELEASED,
+                event -> updateCapsLockState());
+    }
+
+    private void installWindowDragging(HBox header, Region dragBackdrop, Stage stage) {
+        if (header != null) {
+            header.setOnMousePressed(event -> {
+                if (!isHeaderTarget(event.getTarget())) {
+                    return;
                 }
+                xOffset = event.getSceneX();
+                yOffset = event.getSceneY();
+            });
+            header.setOnMouseDragged(event -> {
+                if (windowMaximized || !resizeDirection.isEmpty() || !isHeaderTarget(event.getTarget())) {
+                    return;
+                }
+                stage.setX(event.getScreenX() - xOffset);
+                stage.setY(event.getScreenY() - yOffset);
+            });
+        }
+        if (dragBackdrop != null) {
+            dragBackdrop.setOnMousePressed(event -> {
+                xOffset = event.getSceneX();
+                yOffset = event.getSceneY();
+            });
+            dragBackdrop.setOnMouseDragged(event -> {
+                if (windowMaximized || !resizeDirection.isEmpty()) {
+                    return;
+                }
+                stage.setX(event.getScreenX() - xOffset);
+                stage.setY(event.getScreenY() - yOffset);
+            });
+        }
+    }
+
+    private void installWindowResizing(StackPane root, Stage stage) {
+        root.setOnMouseMoved(event -> {
+            if (windowMaximized || overlayPane != null) {
+                root.setCursor(Cursor.DEFAULT);
+                return;
+            }
+            String dir = computeResizeDirection(event.getSceneX(), event.getSceneY(),
+                    root.getWidth(), root.getHeight());
+            root.setCursor(cursorForDirection(dir));
+        });
+
+        root.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_PRESSED, event -> {
+            if (windowMaximized || overlayPane != null) {
+                resizeDirection = "";
+                return;
+            }
+            resizeDirection = computeResizeDirection(event.getSceneX(), event.getSceneY(),
+                    root.getWidth(), root.getHeight());
+            if (!resizeDirection.isEmpty()) {
+                resizeStartX = event.getScreenX();
+                resizeStartY = event.getScreenY();
+                resizeStartStageX = stage.getX();
+                resizeStartStageY = stage.getY();
+                resizeStartStageW = stage.getWidth();
+                resizeStartStageH = stage.getHeight();
+                event.consume();
+            }
+        });
+
+        root.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, event -> {
+            if (resizeDirection.isEmpty() || windowMaximized) {
+                return;
+            }
+            double dx = event.getScreenX() - resizeStartX;
+            double dy = event.getScreenY() - resizeStartY;
+
+            double newX = resizeStartStageX;
+            double newY = resizeStartStageY;
+            double newW = resizeStartStageW;
+            double newH = resizeStartStageH;
+
+            if (resizeDirection.contains("E")) {
+                newW = Math.max(MIN_WINDOW_WIDTH, resizeStartStageW + dx);
+            }
+            if (resizeDirection.contains("S")) {
+                newH = Math.max(MIN_WINDOW_HEIGHT, resizeStartStageH + dy);
+            }
+            if (resizeDirection.contains("W")) {
+                double candidateW = Math.max(MIN_WINDOW_WIDTH, resizeStartStageW - dx);
+                newX = resizeStartStageX + (resizeStartStageW - candidateW);
+                newW = candidateW;
+            }
+            if (resizeDirection.contains("N")) {
+                double candidateH = Math.max(MIN_WINDOW_HEIGHT, resizeStartStageH - dy);
+                newY = resizeStartStageY + (resizeStartStageH - candidateH);
+                newH = candidateH;
+            }
+
+            stage.setX(newX);
+            stage.setY(newY);
+            stage.setWidth(newW);
+            stage.setHeight(newH);
+            event.consume();
+        });
+
+        root.addEventFilter(javafx.scene.input.MouseEvent.MOUSE_RELEASED, event -> {
+            if (!resizeDirection.isEmpty()) {
+                resizeDirection = "";
+                root.setCursor(Cursor.DEFAULT);
+                event.consume();
             }
         });
     }
 
-    private void installWindowDragging(StackPane root, Stage stage) {
-        root.setOnMousePressed(event -> {
-            xOffset = event.getSceneX();
-            yOffset = event.getSceneY();
-        });
+    private String computeResizeDirection(double x, double y, double width, double height) {
+        boolean left = x <= RESIZE_BORDER;
+        boolean right = x >= width - RESIZE_BORDER;
+        boolean top = y <= RESIZE_BORDER;
+        boolean bottom = y >= height - RESIZE_BORDER;
 
-        root.setOnMouseDragged(event -> {
-            if (windowMaximized) {
-                return;
-            }
-            if (event.getTarget() instanceof Control
-                    && !(event.getTarget() instanceof Label)) {
-                return;
-            }
-            stage.setX(event.getScreenX() - xOffset);
-            stage.setY(event.getScreenY() - yOffset);
-        });
+        StringBuilder dir = new StringBuilder();
+        if (top) dir.append('N');
+        else if (bottom) dir.append('S');
+        if (left) dir.append('W');
+        else if (right) dir.append('E');
+        return dir.toString();
+    }
+
+    private Cursor cursorForDirection(String dir) {
+        return switch (dir) {
+            case "N" -> Cursor.N_RESIZE;
+            case "S" -> Cursor.S_RESIZE;
+            case "E" -> Cursor.E_RESIZE;
+            case "W" -> Cursor.W_RESIZE;
+            case "NE" -> Cursor.NE_RESIZE;
+            case "NW" -> Cursor.NW_RESIZE;
+            case "SE" -> Cursor.SE_RESIZE;
+            case "SW" -> Cursor.SW_RESIZE;
+            default -> Cursor.DEFAULT;
+        };
+    }
+
+    private void shutdownExecutor() {
+        if (!executor.isShutdown()) {
+            executor.shutdownNow();
+        }
     }
 
     private VBox createBrandingPane() {
@@ -669,12 +912,17 @@ public class KubataLoginView {
                 emblem, wordmark, subtitle, brandingDescription, securityCard, this.buildLabel);
         panel.getStyleClass().add("login-branding-pane");
         panel.setAlignment(Pos.CENTER_LEFT);
-        panel.setMinWidth(200);
-        panel.setMaxWidth(Region.USE_PREF_SIZE);
+        panel.setMinWidth(240);
+        panel.setPrefWidth(320);
+        panel.setMaxWidth(360);
         return panel;
     }
 
     private VBox createFormPane() {
+        compactBrandBanner = createCompactBrandBanner();
+        compactBrandBanner.setVisible(false);
+        compactBrandBanner.setManaged(false);
+
         Label title = new Label(copy.formTitle());
         title.getStyleClass().add("login-form-title");
 
@@ -711,12 +959,41 @@ public class KubataLoginView {
         footerNote.getStyleClass().add("login-footer-note");
         footerNote.setWrapText(true);
 
-        VBox panel = new VBox(14, topLine, formSubtitle, maintenanceBanner, form, footerNote);
+        VBox panel = new VBox(12,
+                compactBrandBanner, topLine, formSubtitle, maintenanceBanner, form, footerNote);
         panel.getStyleClass().add("login-form-pane");
         panel.setAlignment(Pos.CENTER_LEFT);
-        panel.setMinWidth(320);
-        panel.setMaxWidth(440);
+        panel.setMinWidth(260);
+        panel.setMaxWidth(480);
         return panel;
+    }
+
+    private HBox createCompactBrandBanner() {
+        javafx.scene.image.ImageView logoView =
+                ao.allon.kubata.core.ui.util.KubataBrand.createLogoView(28);
+        StackPane miniEmblem;
+        if (logoView.getImage() != null) {
+            miniEmblem = new StackPane(logoView);
+        } else {
+            FontIcon emblemIcon = new FontIcon(config.brandingIcon());
+            emblemIcon.getStyleClass().add("login-compact-emblem-icon");
+            miniEmblem = new StackPane(emblemIcon);
+        }
+        miniEmblem.getStyleClass().add("login-compact-emblem");
+
+        Label wordmark = new Label(copy.wordmark());
+        wordmark.getStyleClass().add("login-compact-wordmark");
+
+        Label subtitle = new Label(config.productSubtitle());
+        subtitle.getStyleClass().add("login-compact-subtitle");
+
+        VBox labels = new VBox(0, wordmark, subtitle);
+        labels.setAlignment(Pos.CENTER_LEFT);
+
+        HBox banner = new HBox(10, miniEmblem, labels);
+        banner.getStyleClass().add("login-compact-brand");
+        banner.setAlignment(Pos.CENTER_LEFT);
+        return banner;
     }
 
     private void buildMaintenanceBanner() {
@@ -759,7 +1036,7 @@ public class KubataLoginView {
 
         FontIcon emailIcon = new FontIcon(Feather.MAIL);
         emailIcon.getStyleClass().add("login-field-icon");
-        HBox emailShell = createFieldShell(emailIcon, emailField);
+        emailShell = createFieldShell(emailIcon, emailField);
 
         VBox emailBox = new VBox(6, emailHeader, emailShell);
 
@@ -802,8 +1079,10 @@ public class KubataLoginView {
 
         FontIcon loginGlyph = new FontIcon(Feather.LOG_IN);
         loginGlyph.getStyleClass().add("login-submit-icon");
+        loginButtonDefaultText = config.loginButtonText();
+        loginButtonDefaultGraphic = loginGlyph;
 
-        loginButton = new Button(config.loginButtonText(), loginGlyph);
+        loginButton = new Button(loginButtonDefaultText, loginButtonDefaultGraphic);
         loginButton.getStyleClass().add("button-primary");
         loginButton.setMaxWidth(Double.MAX_VALUE);
         loginButton.setCursor(Cursor.HAND);
@@ -811,11 +1090,13 @@ public class KubataLoginView {
         loginButton.setOnAction(event -> handleLogin());
 
         loading = new ProgressIndicator();
-        loading.setMaxSize(26, 26);
+        loading.getStyleClass().add("login-submit-spinner");
+        loading.setMaxSize(18, 18);
+        loading.setPrefSize(18, 18);
         loading.setVisible(false);
         loading.setManaged(false);
 
-        StackPane loginStack = new StackPane(loginButton, loading);
+        StackPane loginStack = new StackPane(loginButton);
         loginStack.getStyleClass().add("login-submit-stack");
 
         statusChip = createStatusChip();
@@ -926,6 +1207,10 @@ public class KubataLoginView {
 
         showPasswordBtn.selectedProperty().addListener(
                 (obs, wasSelected, selected) -> {
+                    int caret = selected
+                            ? passwordField.getCaretPosition()
+                            : passwordVisibleField.getCaretPosition();
+
                     showPasswordBtn.setText(
                             selected ? copy.hidePasswordLabel() : copy.showPasswordLabel());
                     showPasswordBtn.setAccessibleText(showPasswordBtn.getText());
@@ -936,12 +1221,21 @@ public class KubataLoginView {
                     passwordVisibleField.setVisible(selected);
                     passwordVisibleField.setManaged(selected);
 
-                    if (selected) {
-                        passwordVisibleField.requestFocus();
-                    } else {
-                        passwordField.requestFocus();
-                    }
+                    javafx.scene.control.TextInputControl target =
+                            selected ? passwordVisibleField : passwordField;
+                    Platform.runLater(() -> {
+                        target.requestFocus();
+                        int safePos = Math.min(caret, target.getLength());
+                        target.positionCaret(safePos);
+                    });
                 });
+
+        passwordField.focusedProperty().addListener((obs, was, focused) -> {
+            if (focused) updateCapsLockState();
+        });
+        passwordVisibleField.focusedProperty().addListener((obs, was, focused) -> {
+            if (focused) updateCapsLockState();
+        });
 
         // Aviso de Caps Lock (oculto por defeito, mostrado via detetor de teclado)
         capsLockLabel = new Label();
@@ -1000,22 +1294,40 @@ public class KubataLoginView {
                             ? change
                             : null));
         }
+        if (mfaBox != null && mfaBox.isVisible()) {
+            Platform.runLater(mfaCodeField::requestFocus);
+        }
     }
 
     private void updateEmailState(String email) {
+        if (emailShell != null) {
+            emailShell.getStyleClass().removeAll("is-valid", "is-invalid");
+        }
         emailField.getStyleClass().removeAll("is-valid", "is-invalid");
+        emailStateLabel.getStyleClass().removeAll("is-valid", "is-invalid");
 
         if (email == null || email.isBlank()) {
             emailStateLabel.setText("");
             return;
         }
 
-        if (EMAIL_PATTERN.matcher(email.trim()).matches()) {
-            emailStateLabel.setText("");
-            emailField.getStyleClass().add("is-valid");
+        String trimmed = email.trim();
+        if (EMAIL_PATTERN.matcher(trimmed).matches()) {
+            if (emailShell != null) {
+                emailShell.getStyleClass().add("is-valid");
+            }
+            emailStateLabel.getStyleClass().add("is-valid");
+            if (!rememberedEmailValue.isBlank() && rememberedEmailValue.equalsIgnoreCase(trimmed)) {
+                emailStateLabel.setText(copy.emailSavedHint());
+            } else {
+                emailStateLabel.setText("✓ válido");
+            }
         } else {
-            emailStateLabel.setText("");
-            emailField.getStyleClass().add("is-invalid");
+            if (emailShell != null) {
+                emailShell.getStyleClass().add("is-invalid");
+            }
+            emailStateLabel.getStyleClass().add("is-invalid");
+            emailStateLabel.setText("formato inválido");
         }
     }
 
@@ -1114,7 +1426,10 @@ public class KubataLoginView {
             User user = task.getValue();
             persistRememberedEmail(email);
             hideOverlay();
-            playExitAnimation(() -> Platform.runLater(() -> onSuccess.accept(user)));
+            playExitAnimation(() -> {
+                shutdownExecutor();
+                Platform.runLater(() -> onSuccess.accept(user));
+            });
         });
 
         task.setOnFailed(event -> {
@@ -1306,8 +1621,10 @@ public class KubataLoginView {
                     Platform.runLater(() -> {
                         setMandatoryPasswordLoading(confirm, cancel, false);
                         hideOverlay();
-                        playExitAnimation(() ->
-                                Platform.runLater(() -> onSuccess.accept(changed)));
+                        playExitAnimation(() -> {
+                            shutdownExecutor();
+                            Platform.runLater(() -> onSuccess.accept(changed));
+                        });
                     });
                 } catch (Exception ex) {
                     log.warn("Falha ao concluir alteração obrigatória de palavra-passe para {}",
@@ -1456,6 +1773,9 @@ public class KubataLoginView {
         loginButton.setDisable(on);
         loading.setVisible(on);
         loading.setManaged(on);
+        loginButton.setText(on ? "A autenticar..." : loginButtonDefaultText);
+        loginButton.setGraphic(on ? loading : loginButtonDefaultGraphic);
+        loginButton.setOpacity(1);
 
         emailField.setDisable(on);
         passwordField.setDisable(on);
@@ -1466,8 +1786,9 @@ public class KubataLoginView {
         forgotPasswordLink.setDisable(on);
         recoveryModeLink.setDisable(on);
         helpButton.setDisable(on);
-
-        loginButton.setOpacity(on ? 0 : 1);
+        if (themeToggleButton != null) {
+            themeToggleButton.setDisable(on);
+        }
     }
 
     private void showMessage(String message, boolean error) {
@@ -1557,16 +1878,15 @@ public class KubataLoginView {
         String[] parts = message.split("\\R\\R", 2);
         Label lead = new Label(parts[0].trim());
         lead.setWrapText(true);
-        lead.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #B45309;");
+        lead.getStyleClass().add("login-warning-lead");
         body.getChildren().add(lead);
 
         if (parts.length > 1 && !parts[1].isBlank()) {
             VBox stepsBox = new VBox(6);
-            stepsBox.setPadding(new Insets(10, 12, 10, 12));
-            stepsBox.setStyle("-fx-background-color: #FFFBEB; -fx-border-color: #FCD34D; -fx-border-radius: 6; -fx-background-radius: 6;");
+            stepsBox.getStyleClass().add("login-warning-steps");
             Label steps = new Label(parts[1].trim());
             steps.setWrapText(true);
-            steps.setStyle("-fx-font-size: 12.5px; -fx-text-fill: #374151;");
+            steps.getStyleClass().add("login-warning-steps-text");
             stepsBox.getChildren().add(steps);
             body.getChildren().add(stepsBox);
         }

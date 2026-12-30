@@ -53,20 +53,27 @@ public class DevolucaoService {
     @Transactional
     public Devolucao criarSolicitacao(Devolucao devolucao) {
         exigir("VENDAS", "Criar");
-        if (devolucao.getItens().isEmpty()) {
+        if (devolucao == null) {
+            throw new IllegalArgumentException("Dados da devolução não informados.");
+        }
+        if (devolucao.getCliente() == null || devolucao.getCliente().getId() == null) {
+            throw new IllegalArgumentException("O cliente é obrigatório para registrar a devolução.");
+        }
+        if (devolucao.getItens() == null || devolucao.getItens().isEmpty()) {
             throw new IllegalArgumentException("A devolução deve conter pelo menos um item.");
         }
-        
+
+        if (devolucao.getFaturaOrigem() != null && devolucao.getFaturaOrigem().getCliente() != null
+                && devolucao.getFaturaOrigem().getCliente().getId() != null
+                && !devolucao.getFaturaOrigem().getCliente().getId().equals(devolucao.getCliente().getId())) {
+            throw new IllegalArgumentException("A fatura de origem seleccionada não pertence ao cliente informado.");
+        }
+
         devolucao.setStatus(StatusDevolucao.PENDENTE);
         devolucao.setDataSolicitacao(LocalDateTime.now());
         devolucao.setNumero("DEV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
         devolucao.setUsuarioSolicitante(sessionManager.getCurrentUser());
-        
-        // Validar se itens pertencem à fatura de origem (se houver)
-        if (devolucao.getFaturaOrigem() != null) {
-            // Lógica de validação cruzada poderia ser adicionada aqui
-        }
-        
+
         return devolucaoRepository.save(devolucao);
     }
 

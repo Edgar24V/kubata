@@ -857,6 +857,10 @@ public class MainController {
         ThemeManager.applySceneTheme(scene);
         loginStage.setScene(scene);
         loginStage.setTitle(applicationTitle);
+        loginStage.setMinWidth(420);
+        loginStage.setMinHeight(380);
+        loginStage.setResizable(true);
+        ao.allon.kubata.core.ui.util.KubataBrand.applyWindowIcons(loginStage);
         loginStage.centerOnScreen();
         loginStage.show();
     }

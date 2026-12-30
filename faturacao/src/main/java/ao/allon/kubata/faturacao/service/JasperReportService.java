@@ -64,43 +64,15 @@ public class JasperReportService {
 
         try {
             JasperViewerPane viewerPane = new JasperViewerPane(jasperPrint);
-
-            // Cache para as páginas já renderizadas
-            final Map<Integer, Image> renderedPages = new HashMap<>();
-            final float dpi = 150f;
-
-            // Fornece a lógica de renderização para o painel do visualizador
-            viewerPane.setPageRenderer(pageIndex -> {
-                return new Task<Image>() {
-                    @Override
-                    protected Image call() throws Exception {
-                        if (renderedPages.containsKey(pageIndex)) {
-                            return renderedPages.get(pageIndex);
-                        }
-                        BufferedImage image = (BufferedImage) JasperPrintManager.printPageToImage(jasperPrint, pageIndex, dpi);
-                        Image fxImage = SwingFXUtils.toFXImage(image, null);
-                        renderedPages.put(pageIndex, fxImage);
-                        return fxImage;
-                    }
-                };
-            });
-
-            // Configurar ações de exportação e impressão
-            viewerPane.getBtnImprimir().setOnAction(e -> {
-                try {
-                    JasperPrintManager.printReport(jasperPrint, true);
-                } catch (JRException ex) {
-                    AlertUtils.showExceptionAlert("Erro de Impressão", "Não foi possível imprimir o relatório.", ex);
-                }
-            });
-
-            viewerPane.getItemExportarPDF().setOnAction(e -> exportToFile(jasperPrint, "pdf"));
-            viewerPane.getItemExportarExcel().setOnAction(e -> exportToFile(jasperPrint, "xls"));
+            String title = jasperPrint.getName() != null && !jasperPrint.getName().isBlank()
+                    ? "Visualizador de Relatórios — " + jasperPrint.getName()
+                    : "Visualizador de Relatórios";
 
             modalService.create()
-                    .title("Visualizador de Relatórios - " + jasperPrint.getName())
+                    .title(title)
                     .content(viewerPane)
                     .dynamicSize()
+                    .withCloseButton()
                     .buildAndShow();
 
         } catch (Exception e) {

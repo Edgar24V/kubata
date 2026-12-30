@@ -5707,7 +5707,7 @@ Text {
 /* ── Cabeçalho da janela de login ───────────────────────────────────── */
 .login-window-header {
     -fx-background-color: rgba(255,255,255,0.98);
-    -fx-background-radius: 22px 22px 0 0;
+    -fx-background-radius: 18px 18px 0 0;
     -fx-border-color: rgba(33,115,70,0.10);
     -fx-border-width: 0 0 1px 0;
     -fx-padding: 7px 10px 7px 14px;
@@ -5735,25 +5735,24 @@ Text {
     -fx-border-radius: 6px;
 }
 
-/* ── Login Kubata (redesenho) ───────────────────────────────────── */
-/* A janela tem um piso de conteúdo; o cartão acompanha a cena em Java. */
+/* ── Login Kubata (redesenho responsivo) ────────────────────────────── */
 .login-container {
-    -fx-min-width: 600px;
-    -fx-min-height: 420px;
+    -fx-min-width: 360px;
+    -fx-min-height: 340px;
     -fx-background-color: transparent;
 }
 
 .login-backdrop {
-    -fx-background-color: linear-gradient(to bottom right, #eef5f1, #f8fafc);
+    -fx-background-color: linear-gradient(to bottom right, #e6f0ea, #f4f7f9);
 }
 
 .login-card {
     -fx-background-color: -color-bg-default;
     -fx-background-radius: 18px;
-    -fx-border-color: rgba(33, 115, 70, 0.12);
+    -fx-border-color: rgba(33, 115, 70, 0.14);
     -fx-border-width: 1px;
     -fx-border-radius: 18px;
-    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.20), 28, 0, 0, 6);
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.22), 28, 0, 0, 6);
 }
 
 .login-body {
@@ -5763,12 +5762,14 @@ Text {
 
 /* Coluna de marca (esquerda) */
 .login-branding-pane {
-    -fx-pref-width: 340px;
-    -fx-max-width: 340px;
+    -fx-min-width: 240px;
+    -fx-pref-width: 320px;
+    -fx-max-width: 360px;
     -fx-padding: 28px;
     -fx-spacing: 14px;
     -fx-alignment: center-left;
-    -fx-background-color: linear-gradient(to bottom right, #f3f8f5, #eaf3ed);
+    -fx-background-color: linear-gradient(to bottom right, #f3f8f5, #e6f1ea);
+    -fx-background-radius: 0 0 0 18px;
     -fx-border-color: transparent rgba(33, 115, 70, 0.12) transparent transparent;
     -fx-border-width: 1px;
 }
@@ -5837,14 +5838,62 @@ Text {
 }
 
 /* Coluna de autenticação (direita) */
+.login-form-scroll {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-background-radius: 0 0 18px 0;
+}
+
+.login-form-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.login-form-host {
+    -fx-background-color: -color-bg-default;
+    -fx-background-radius: 0 0 18px 0;
+}
+
 .login-form-pane {
-    -fx-pref-width: 440px;
-    -fx-max-width: 440px;
-    -fx-padding: 24px 32px 20px 32px;
+    -fx-min-width: 260px;
+    -fx-max-width: 480px;
+    -fx-padding: 24px 32px 22px 32px;
     -fx-spacing: 12px;
     -fx-alignment: center-left;
-    -fx-background-color: -color-bg-default;
-    -fx-background-radius: 0 18px 18px 0;
+    -fx-background-color: transparent;
+}
+
+/* Cabeçalho compacto da marca (mostrado quando a coluna lateral colapsa) */
+.login-compact-brand {
+    -fx-padding: 0 0 4px 0;
+    -fx-spacing: 10px;
+    -fx-alignment: center-left;
+}
+
+.login-compact-emblem {
+    -fx-min-width: 38px;
+    -fx-min-height: 38px;
+    -fx-pref-width: 38px;
+    -fx-pref-height: 38px;
+    -fx-background-color: linear-gradient(to bottom right, #1f7045, #2f9e63);
+    -fx-background-radius: 12px;
+}
+
+.login-compact-emblem-icon {
+    -fx-icon-color: #ffffff;
+    -fx-icon-size: 20;
+}
+
+.login-compact-wordmark {
+    -fx-font-size: 16px;
+    -fx-font-weight: 900;
+    -fx-text-fill: #163725;
+}
+
+.login-compact-subtitle {
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-text-fill: -kubata-green;
 }
 
 .login-form-topline {
@@ -5895,7 +5944,16 @@ Text {
 
 .login-state-label {
     -fx-font-size: 11px;
+    -fx-font-weight: 600;
     -fx-text-fill: -color-success-fg;
+}
+
+.login-state-label.is-valid {
+    -fx-text-fill: #15803d;
+}
+
+.login-state-label.is-invalid {
+    -fx-text-fill: #dc2626;
 }
 
 .login-checkbox {
@@ -6038,17 +6096,23 @@ Text {
     -fx-icon-size: 17;
 }
 
-/* Validação por estado, nunca por estilo inline. */
-.modern-text-field.is-valid {
-    -fx-border-color: -color-success-2;
+/* Validação por estado aplicada à moldura do campo (shell). */
+.login-field-shell.is-valid {
+    -fx-border-color: #16a34a;
 }
 
-.modern-text-field.is-invalid {
-    -fx-border-color: -color-danger-2;
+.login-field-shell.is-valid:focus-within {
+    -fx-border-color: #15803d;
+    -fx-effect: dropshadow(gaussian, rgba(22, 163, 74, 0.16), 8, 0, 0, 0);
 }
 
-.modern-text-field.is-invalid:focused {
-    -fx-border-color: -color-danger-5;
+.login-field-shell.is-invalid {
+    -fx-border-color: #dc2626;
+}
+
+.login-field-shell.is-invalid:focus-within {
+    -fx-border-color: #b91c1c;
+    -fx-effect: dropshadow(gaussian, rgba(220, 38, 38, 0.14), 8, 0, 0, 0);
 }
 
 .modern-text-field:disabled {
@@ -6057,25 +6121,39 @@ Text {
 
 /* Botão de entrar e botão de mostrar palavra-passe */
 .login-form-pane .button-primary {
-    -fx-pref-height: 50px;
+    -fx-pref-height: 48px;
     -fx-background-color: linear-gradient(to bottom, -kubata-green, -kubata-green-dark);
-    -fx-text-fill: -color-fg-emphasis;
+    -fx-text-fill: #ffffff;
     -fx-font-weight: bold;
-    -fx-font-size: 15px;
-    -fx-background-radius: 8px;
+    -fx-font-size: 14px;
+    -fx-background-radius: 9px;
     -fx-cursor: hand;
     -fx-padding: 0 20px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.1), 5, 0, 0, 2);
+    -fx-graphic-text-gap: 8px;
+    -fx-effect: dropshadow(gaussian, rgba(16, 124, 65, 0.22), 8, 0, 0, 2);
 }
 
 .login-form-pane .button-primary:hover {
     -fx-background-color: linear-gradient(to bottom, -kubata-green-light, -kubata-green);
-    -fx-effect: dropshadow(gaussian, rgba(46, 204, 113, 0.2), 10, 0, 0, 4);
+    -fx-effect: dropshadow(gaussian, rgba(46, 204, 113, 0.28), 12, 0, 0, 4);
 }
 
 .login-form-pane .button-primary:pressed {
-    -fx-scale-x: 0.98;
-    -fx-scale-y: 0.98;
+    -fx-scale-x: 0.985;
+    -fx-scale-y: 0.985;
+}
+
+.login-form-pane .button-primary:disabled {
+    -fx-opacity: 0.85;
+}
+
+.login-submit-icon {
+    -fx-icon-color: #ffffff;
+    -fx-icon-size: 16;
+}
+
+.login-submit-spinner {
+    -fx-progress-color: #ffffff;
 }
 
 .login-show-password {
@@ -6189,6 +6267,27 @@ Text {
     -fx-text-fill: -color-danger-6;
 }
 
+.login-warning-lead {
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-text-fill: #b45309;
+}
+
+.login-warning-steps {
+    -fx-padding: 10px 12px;
+    -fx-spacing: 6px;
+    -fx-background-color: #fffbeb;
+    -fx-border-color: #fcd34d;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+}
+
+.login-warning-steps-text {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: #374151;
+}
+
 /* Cabeçalho da janela */
 .login-window-icon {
     -fx-icon-color: -kubata-green;
@@ -6200,38 +6299,57 @@ Text {
     -fx-icon-size: 13;
 }
 
+/* Estado maximizado: cantos retos e sem sombra. */
+.login-container.login-maximized .login-card,
+.login-container.login-maximized .login-window-header,
+.login-container.login-maximized .login-branding-pane,
+.login-container.login-maximized .login-form-scroll,
+.login-container.login-maximized .login-form-host {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+}
+
+.login-container.login-maximized .login-card {
+    -fx-border-width: 0;
+    -fx-effect: null;
+}
+
 /* Ponto de rutura: dispensa a coluna de marca. */
+.login-container.login-compact .login-form-scroll,
+.login-container.login-compact .login-form-host {
+    -fx-background-radius: 0 0 18px 18px;
+}
+
 .login-container.login-compact .login-form-pane {
-    -fx-padding: 24px 26px 20px 26px;
-    -fx-spacing: 12px;
+    -fx-padding: 20px 24px 20px 24px;
+    -fx-spacing: 11px;
 }
 
 /* Ponto de rutura em altura: dispensa os textos de apoio. */
 .login-container.login-short .login-form-pane {
-    -fx-padding: 20px 26px 16px 26px;
-    -fx-spacing: 10px;
+    -fx-padding: 16px 24px 16px 24px;
+    -fx-spacing: 9px;
 }
 
 .login-container.login-short .login-branding-pane {
     -fx-padding: 20px;
-    -fx-spacing: 12px;
+    -fx-spacing: 11px;
 }
 
 .login-container.login-short .login-form-pane .button-primary {
-    -fx-pref-height: 46px;
+    -fx-pref-height: 44px;
 }
 
-/* Infraestrutura de tema escuro: só tokens, sem toggle na vista.
-   Aplica-se apenas se a cena receber a classe login-dark. */
+/* Tema escuro: tokens + correções de contraste. */
 .login-container.login-dark {
     -color-bg-default: #0d1117;
     -color-bg-overlay: #161b22;
     -color-bg-subtle: #161b22;
-    -color-bg-inset: #0d1117;
+    -color-bg-inset: #010409;
     -color-fg-default: #e6edf3;
     -color-fg-muted: #8b949e;
     -color-fg-subtle: #6e7781;
-    -color-fg-emphasis: #0d1117;
+    -color-fg-emphasis: #ffffff;
     -color-border-default: #30363d;
     -color-border-muted: #21262d;
     -color-accent-subtle: #12301f;
@@ -6240,21 +6358,70 @@ Text {
 }
 
 .login-container.login-dark .login-backdrop {
-    -fx-background-color: linear-gradient(to bottom right, #0b1013, #11171c);
+    -fx-background-color: linear-gradient(to bottom right, #090d11, #111916);
 }
 
-.login-container.login-dark .login-card,
-.login-container.login-dark .login-branding-pane,
-.login-container.login-dark .login-form-pane,
+.login-container.login-dark .login-card {
+    -fx-background-color: #0d1117;
+    -fx-border-color: #21262d;
+}
+
+.login-container.login-dark .login-branding-pane {
+    -fx-background-color: linear-gradient(to bottom right, #0f1c15, #0d1117);
+    -fx-border-color: transparent #21262d transparent transparent;
+}
+
+.login-container.login-dark .login-form-host,
 .login-container.login-dark .login-window-header {
-    -fx-background-color: -color-bg-default;
+    -fx-background-color: #0d1117;
 }
 
+.login-container.login-dark .login-window-header {
+    -fx-border-color: #21262d;
+}
+
+.login-container.login-dark .login-window-title,
 .login-container.login-dark .login-form-title,
 .login-container.login-dark .login-branding-wordmark,
+.login-container.login-dark .login-compact-wordmark,
 .login-container.login-dark .login-security-card-title,
 .login-container.login-dark .login-overlay-title {
     -fx-text-fill: #e6edf3;
+}
+
+.login-container.login-dark .login-form-pane .button-primary {
+    -fx-text-fill: #ffffff;
+}
+
+.login-container.login-dark .login-state-label.is-valid {
+    -fx-text-fill: #4ade80;
+}
+
+.login-container.login-dark .login-state-label.is-invalid {
+    -fx-text-fill: #f87171;
+}
+
+.login-container.login-dark .login-warning-lead {
+    -fx-text-fill: #fbbf24;
+}
+
+.login-container.login-dark .login-warning-steps {
+    -fx-background-color: #271f09;
+    -fx-border-color: #78550c;
+}
+
+.login-container.login-dark .login-warning-steps-text {
+    -fx-text-fill: #e6edf3;
+}
+
+.login-container.login-dark .login-env-badge {
+    -fx-background-color: #271f09;
+    -fx-border-color: #78550c;
+    -fx-text-fill: #fbbf24;
+}
+
+.login-container.login-dark .login-caps-lock-warning {
+    -fx-text-fill: #fbbf24;
 }
 
 /* Botões pequenos com ícone (mostrar senha, fechar) */

@@ -17,6 +17,7 @@ import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.*;
@@ -279,12 +280,14 @@ public class FornecedoresView extends BorderPane {
 
         table.getColumns().addAll(colNome, colNif, colEmail, colTel, colCidade, colTermos, colAval);
 
-        // Double click para editar
+        // Double click para editar (se tiver permissão) ou ver detalhes
+        boolean canEditRow = sessionManager.hasAccess("FORNECEDORES", "Editar");
         table.setRowFactory(tv -> {
             TableRow<Fornecedor> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
                 if (event.getClickCount() == 2 && !row.isEmpty()) {
-                    openForm(row.getItem());
+                    if (canEditRow) openForm(row.getItem());
+                    else mostrarDetalhes(row.getItem());
                 }
             });
             return row;
@@ -312,21 +315,59 @@ public class FornecedoresView extends BorderPane {
     }
 
     private void mostrarDetalhes(Fornecedor f) {
-        VBox content = new VBox(10);
-        content.setPadding(new Insets(15));
+        String nome = safeText(f.getNome());
+        String iniciais = nome.isBlank() ? "F" : nome.substring(0, 1).toUpperCase();
 
-        content.getChildren().addAll(
-            new Label("Nome: " + f.getNome()),
-            new Label("NIF: " + f.getNif()),
-            new Label("Email: " + f.getEmail()),
-            new Label("Telefone: " + f.getTelefone()),
-            new Label("Endereço: " + f.getEndereco()),
-            new Label("Cidade: " + f.getCidade()),
-            new Label("Pessoa de contacto: " + f.getPessoaContacto()),
-            new Label("Observações: " + f.getObservacoes()),
-            new Label("Termos: " + f.getTermosPagamento()),
-            new Label("Avaliação: " + f.getAvaliacao() + "/5")
+        Label avatar = new Label(iniciais);
+        avatar.setAlignment(Pos.CENTER);
+        avatar.setMinSize(48, 48);
+        avatar.setMaxSize(48, 48);
+        avatar.getStyleClass().addAll(Styles.TITLE_3, Styles.ACCENT);
+        avatar.setStyle("-fx-background-color: -color-accent-subtle; -fx-background-radius: 50%;");
+
+        Label lblNome = new Label(nome.isBlank() ? "Fornecedor" : nome);
+        lblNome.getStyleClass().add(Styles.TITLE_4);
+
+        int aval = f.getAvaliacao() != null ? f.getAvaliacao() : 0;
+        HBox stars = new HBox(3);
+        stars.setAlignment(Pos.CENTER_LEFT);
+        for (int i = 0; i < 5; i++) {
+            FontIcon s = new FontIcon(Feather.STAR);
+            s.setIconSize(13);
+            s.getStyleClass().add(i < aval ? Styles.WARNING : Styles.TEXT_MUTED);
+            stars.getChildren().add(s);
+        }
+        Label lblAval = new Label(aval > 0 ? aval + "/5" : "Sem avaliação");
+        lblAval.getStyleClass().addAll(Styles.TEXT_MUTED, Styles.SMALL);
+        stars.getChildren().add(lblAval);
+
+        VBox headText = new VBox(3, lblNome, stars);
+        HBox head = new HBox(14, avatar, headText);
+        head.setAlignment(Pos.CENTER_LEFT);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(18);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(12));
+        grid.setStyle(
+                "-fx-background-color: -color-bg-subtle;"
+                        + "-fx-border-color: -color-border-muted;"
+                        + "-fx-border-radius: 8;"
+                        + "-fx-background-radius: 8;"
         );
+
+        addDetailRow(grid, 0, "NIF", f.getNif());
+        addDetailRow(grid, 1, "Email", f.getEmail());
+        addDetailRow(grid, 2, "Telefone", f.getTelefone());
+        addDetailRow(grid, 3, "Pessoa de Contacto", f.getPessoaContacto());
+        addDetailRow(grid, 4, "Cidade", f.getCidade());
+        addDetailRow(grid, 5, "Endereço", f.getEndereco());
+        addDetailRow(grid, 6, "Termos de Pagamento", f.getTermosPagamento());
+        addDetailRow(grid, 7, "Observações", f.getObservacoes());
+
+        VBox content = new VBox(14, head, grid);
+        content.setPadding(new Insets(8, 6, 4, 6));
+        content.setPrefWidth(480);
 
         modalService.create()
             .title("Detalhes do Fornecedor")
@@ -336,22 +377,37 @@ public class FornecedoresView extends BorderPane {
             .buildAndShow();
     }
 
+    private void addDetailRow(GridPane grid, int row, String label, String value) {
+        Label k = new Label(label + ":");
+        k.getStyleClass().addAll(Styles.TEXT_MUTED, Styles.SMALL);
+        k.setMinWidth(130);
+        Label v = new Label(value != null && !value.isBlank() ? value : "-");
+        v.setWrapText(true);
+        grid.addRow(row, k, v);
+    }
+
     private void exportarCSV() {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Exportar Fornecedores");
         fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV", "*.csv"));
         fileChooser.setInitialFileName("fornecedores_" + java.time.LocalDate.now() + ".csv");
 
-        File file = fileChooser.showSaveDialog(getScene().getWindow());
+        File file = fileChooser.showSaveDialog(getScene() != null ? getScene().getWindow() : null);
         if (file != null) {
             try (FileWriter writer = new FileWriter(file)) {
                 writer.write("Nome;NIF;Email;Telefone;Endereco;Cidade;Pessoa Contacto;Observacoes;Termos;Avaliacao\n");
                 for (Fornecedor f : table.getItems()) {
-                    writer.write(String.format("%s;%s;%s;%s;%s;%s;%s;%s;%s;%d\n",
-                        f.getNome(), f.getNif(), f.getEmail(),
-                        f.getTelefone(), f.getEndereco(),
-                        f.getCidade(), f.getPessoaContacto(), f.getObservacoes(),
-                        f.getTermosPagamento(), f.getAvaliacao() != null ? f.getAvaliacao() : 0));
+                    writer.write(String.join(";",
+                        csvCell(f.getNome()),
+                        csvCell(f.getNif()),
+                        csvCell(f.getEmail()),
+                        csvCell(f.getTelefone()),
+                        csvCell(f.getEndereco()),
+                        csvCell(f.getCidade()),
+                        csvCell(f.getPessoaContacto()),
+                        csvCell(f.getObservacoes()),
+                        csvCell(f.getTermosPagamento()),
+                        String.valueOf(f.getAvaliacao() != null ? f.getAvaliacao() : 0)) + "\n");
                 }
                 AlertUtils.showInfoAlert("Sucesso", "Exportado com sucesso!");
             } catch (IOException e) {
@@ -360,55 +416,161 @@ public class FornecedoresView extends BorderPane {
         }
     }
 
-    private void openForm(Fornecedor fornecedor) {
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(10);
-        grid.setPadding(new Insets(20));
+    private String csvCell(String val) {
+        if (val == null) return "";
+        String clean = val.replace("\r", " ").replace("\n", " ");
+        if (clean.contains(";") || clean.contains("\"")) {
+            return "\"" + clean.replace("\"", "\"\"") + "\"";
+        }
+        return clean;
+    }
 
-        TextField txtNome = new TextField(fornecedor != null ? fornecedor.getNome() : "");
-        TextField txtNif = new TextField(fornecedor != null ? fornecedor.getNif() : "");
-        TextField txtEmail = new TextField(fornecedor != null ? fornecedor.getEmail() : "");
+    private String safeText(String val) {
+        return val == null ? "" : val.trim();
+    }
+
+    private VBox createFormSectionCard(String title, Feather icon, Node body) {
+        FontIcon fi = new FontIcon(icon);
+        fi.setIconSize(14);
+        fi.getStyleClass().add(Styles.ACCENT);
+        Label hdr = new Label(title, fi);
+        hdr.setGraphicTextGap(7);
+        hdr.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px;");
+
+        VBox card = new VBox(10, hdr, new Separator(), body);
+        card.setPadding(new Insets(14, 16, 14, 16));
+        card.setStyle(
+                "-fx-background-color: -color-bg-default;"
+                        + "-fx-border-color: -color-border-default;"
+                        + "-fx-border-width: 1;"
+                        + "-fx-border-radius: 8;"
+                        + "-fx-background-radius: 8;"
+        );
+        return card;
+    }
+
+    private GridPane createFormGrid() {
+        GridPane g = new GridPane();
+        g.setHgap(12);
+        g.setVgap(10);
+        ColumnConstraints c1 = new ColumnConstraints();
+        c1.setPercentWidth(50);
+        c1.setHgrow(Priority.ALWAYS);
+        ColumnConstraints c2 = new ColumnConstraints();
+        c2.setPercentWidth(50);
+        c2.setHgrow(Priority.ALWAYS);
+        g.getColumnConstraints().addAll(c1, c2);
+        return g;
+    }
+
+    private VBox labeledField(String label, Node field) {
+        Label l = new Label(label);
+        l.getStyleClass().addAll(Styles.TEXT_MUTED, Styles.SMALL);
+        VBox box = new VBox(4, l, field);
+        return box;
+    }
+
+    private void openForm(Fornecedor fornecedor) {
+        TextField txtNome = new TextField(fornecedor != null ? safeText(fornecedor.getNome()) : "");
+        txtNome.setPromptText("Ex.: Distribuidora Angola, Lda.");
+        TextField txtNif = new TextField(fornecedor != null ? safeText(fornecedor.getNif()) : "");
+        txtNif.setPromptText("Ex.: 5412345678");
+        TextField txtEmail = new TextField(fornecedor != null ? safeText(fornecedor.getEmail()) : "");
+        txtEmail.setPromptText("compras@fornecedor.ao");
+
         CustomTextField txtTelefone = new CustomTextField();
-        txtTelefone.setPromptText("(999) 999 999 999");
-        txtTelefone.setText(fornecedor != null ? fornecedor.getTelefone() : "");
+        txtTelefone.setPromptText("9XX XXX XXX");
+        txtTelefone.setText(fornecedor != null ? safeText(fornecedor.getTelefone()) : "");
         txtTelefone.setLeft(IconUtils.icon(Feather.PHONE, IconUtils.SIZE_SMALL));
 
-        TextField txtEndereco = new TextField(fornecedor != null ? fornecedor.getEndereco() : "");
-        TextField txtCidade = new TextField(fornecedor != null ? fornecedor.getCidade() : "");
-        TextField txtPessoaContacto = new TextField(fornecedor != null ? fornecedor.getPessoaContacto() : "");
-        TextArea txtObservacoes = new TextArea(fornecedor != null && fornecedor.getObservacoes() != null ? fornecedor.getObservacoes() : "");
-        txtObservacoes.setPrefRowCount(2);
-        TextField txtTermos = new TextField(fornecedor != null ? fornecedor.getTermosPagamento() : "");
-        Spinner<Integer> spAval = new Spinner<>(1, 5, fornecedor != null && fornecedor.getAvaliacao() != null ? fornecedor.getAvaliacao() : 3);
+        TextField txtPessoaContacto = new TextField(fornecedor != null ? safeText(fornecedor.getPessoaContacto()) : "");
+        txtPessoaContacto.setPromptText("Nome do contacto comercial");
+        TextField txtCidade = new TextField(fornecedor != null ? safeText(fornecedor.getCidade()) : "");
+        txtCidade.setPromptText("Ex.: Luanda");
+        TextField txtEndereco = new TextField(fornecedor != null ? safeText(fornecedor.getEndereco()) : "");
+        txtEndereco.setPromptText("Rua, Bairro, Nº");
 
-        grid.addRow(0, new Label("Nome:"), txtNome);
-        grid.addRow(1, new Label("NIF:"), txtNif);
-        grid.addRow(2, new Label("Email:"), txtEmail);
-        grid.addRow(3, new Label("Telefone:"), txtTelefone);
-        grid.addRow(4, new Label("Endereço:"), txtEndereco);
-        grid.addRow(5, new Label("Cidade:"), txtCidade);
-        grid.addRow(6, new Label("Pessoa de contacto:"), txtPessoaContacto);
-        grid.addRow(7, new Label("Observações:"), txtObservacoes);
-        grid.addRow(8, new Label("Termos de Pagamento:"), txtTermos);
-        grid.addRow(9, new Label("Avaliação (1-5):"), spAval);
+        TextField txtTermos = new TextField(fornecedor != null ? safeText(fornecedor.getTermosPagamento()) : "");
+        txtTermos.setPromptText("Ex.: Pronto Pagamento, 30 dias");
+        Spinner<Integer> spAval = new Spinner<>(1, 5,
+                fornecedor != null && fornecedor.getAvaliacao() != null ? fornecedor.getAvaliacao() : 3);
+        spAval.setMaxWidth(Double.MAX_VALUE);
+
+        TextArea txtObservacoes = new TextArea(fornecedor != null ? safeText(fornecedor.getObservacoes()) : "");
+        txtObservacoes.setPromptText("Notas internas sobre prazos, qualidade, condições especiais...");
+        txtObservacoes.setPrefRowCount(2);
+
+        // Secção 1: Identificação
+        GridPane gId = createFormGrid();
+        gId.add(labeledField("Nome *", txtNome), 0, 0);
+        gId.add(labeledField("NIF", txtNif), 1, 0);
+
+        // Secção 2: Contactos & Localização
+        GridPane gContact = createFormGrid();
+        gContact.add(labeledField("Telefone", txtTelefone), 0, 0);
+        gContact.add(labeledField("Email", txtEmail), 1, 0);
+        gContact.add(labeledField("Pessoa de Contacto", txtPessoaContacto), 0, 1);
+        gContact.add(labeledField("Cidade", txtCidade), 1, 1);
+        Node endField = labeledField("Endereço", txtEndereco);
+        GridPane.setColumnSpan(endField, 2);
+        gContact.add(endField, 0, 2);
+
+        // Secção 3: Comercial & Avaliação
+        GridPane gCom = createFormGrid();
+        gCom.add(labeledField("Termos de Pagamento", txtTermos), 0, 0);
+        gCom.add(labeledField("Avaliação (1 a 5 estrelas)", spAval), 1, 0);
+        Node obsField = labeledField("Observações", txtObservacoes);
+        GridPane.setColumnSpan(obsField, 2);
+        gCom.add(obsField, 0, 1);
+
+        Label hint = new Label("* Campos obrigatórios");
+        hint.getStyleClass().addAll(Styles.TEXT_MUTED, Styles.SMALL);
+
+        VBox cards = new VBox(12,
+                createFormSectionCard("Identificação", Feather.BRIEFCASE, gId),
+                createFormSectionCard("Contactos & Localização", Feather.MAP_PIN, gContact),
+                createFormSectionCard("Comercial & Avaliação", Feather.STAR, gCom),
+                hint
+        );
+        cards.setPadding(new Insets(12));
+
+        ScrollPane sp = new ScrollPane(cards);
+        sp.setFitToWidth(true);
+        sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        sp.setStyle("-fx-background-color: transparent; -fx-border-width: 0;");
+        sp.setPrefSize(620, 480);
 
         modalService.create()
-            .title(fornecedor == null ? "Novo Fornecedor" : "Editar Fornecedor")
-            .content(grid)
+            .title(fornecedor == null ? "Novo Fornecedor" : "Editar Fornecedor: " + safeText(fornecedor.getNome()))
+            .content(sp)
             .autoSize()
-            .withConfirmButton("Confirmar", () -> {
+            .withConfirmButton(fornecedor == null ? "Criar Fornecedor" : "Guardar Alterações", () -> {
+                String nome = txtNome.getText() == null ? "" : txtNome.getText().trim();
+                if (nome.isEmpty()) {
+                    AlertUtils.showWarningAlert("Validação", "O nome do fornecedor é obrigatório.");
+                    txtNome.requestFocus();
+                    return false;
+                }
+                String nifRaw = txtNif.getText() == null ? "" : txtNif.getText().trim();
+                if (!nifRaw.isEmpty()) {
+                    String msg = ao.allon.kubata.faturacao.util.AngolaValidationUtils.validateNifMessage(nifRaw);
+                    if (msg != null) {
+                        AlertUtils.showWarningAlert("Validação", msg);
+                        txtNif.requestFocus();
+                        return false;
+                    }
+                }
                 try {
                     Fornecedor f = fornecedor != null ? fornecedor : new Fornecedor();
-                    f.setNome(txtNome.getText());
-                    f.setNif(ao.allon.kubata.faturacao.util.AngolaValidationUtils.normalizeNif(txtNif.getText()));
-                    f.setEmail(txtEmail.getText());
-                    f.setTelefone(txtTelefone.getText());
-                    f.setEndereco(txtEndereco.getText());
-                    f.setCidade(txtCidade.getText());
-                    f.setPessoaContacto(txtPessoaContacto.getText());
-                    f.setObservacoes(txtObservacoes.getText());
-                    f.setTermosPagamento(txtTermos.getText());
+                    f.setNome(nome);
+                    f.setNif(ao.allon.kubata.faturacao.util.AngolaValidationUtils.normalizeNif(nifRaw));
+                    f.setEmail(safeText(txtEmail.getText()));
+                    f.setTelefone(safeText(txtTelefone.getText()));
+                    f.setEndereco(safeText(txtEndereco.getText()));
+                    f.setCidade(safeText(txtCidade.getText()));
+                    f.setPessoaContacto(safeText(txtPessoaContacto.getText()));
+                    f.setObservacoes(safeText(txtObservacoes.getText()));
+                    f.setTermosPagamento(safeText(txtTermos.getText()));
                     f.setAvaliacao(spAval.getValue());
                     fornecedorService.save(f);
                     refreshData();

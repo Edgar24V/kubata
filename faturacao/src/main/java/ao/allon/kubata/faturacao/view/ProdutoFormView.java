@@ -157,6 +157,8 @@ public class ProdutoFormView extends BorderPane {
         this.isEdit = (produto != null);
 
         setPadding(new Insets(0));
+        setMinSize(540, 420);
+        setPrefSize(780, 650);
         setTop(buildFormHeader());
         setCenter(buildContent());
         setBottom(buildFooter());
@@ -196,25 +198,31 @@ public class ProdutoFormView extends BorderPane {
 
     // ── Conteúdo (Scrollable Cards) ──────────────────────────────────────────
     private Node buildContent() {
-        VBox container = new VBox(20);
-        container.setPadding(new Insets(20));
+        VBox container = new VBox(16);
+        container.setPadding(new Insets(18, 22, 22, 22));
         container.getChildren().addAll(
-            createSection("Informações Básicas", buildSectionBasic()),
-            createSection("Identificação & Stock", buildSectionIdStock()),
-            createSection("Preços & Impostos", buildSectionPriceTax())
+            createSection("Informações Básicas", Feather.TAG, buildSectionBasic()),
+            createSection("Identificação & Stock", Feather.LAYERS, buildSectionIdStock()),
+            createSection("Preços & Impostos", Feather.DOLLAR_SIGN, buildSectionPriceTax())
         );
 
         ScrollPane sp = new ScrollPane(container);
         sp.setFitToWidth(true);
         sp.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        // sp.getStyleClass().add(Styles.EDGE_TO_EDGE); // Removed as requested
+        sp.setStyle("-fx-background-color: transparent; -fx-border-width: 0;");
         return sp;
     }
 
-    private Card createSection(String title, Node content) {
+    private Card createSection(String title, Feather icon, Node content) {
         Card card = new Card();
         card.getStyleClass().add(Styles.ELEVATED_1);
-        card.setHeader(new Label(title));
+        FontIcon fi = new FontIcon(icon);
+        fi.setIconSize(15);
+        fi.getStyleClass().add(Styles.ACCENT);
+        Label hdr = new Label(title, fi);
+        hdr.setGraphicTextGap(8);
+        hdr.setStyle("-fx-font-weight: bold; -fx-font-size: 13px;");
+        card.setHeader(hdr);
         card.setBody(content);
         return card;
     }
@@ -263,7 +271,7 @@ public class ProdutoFormView extends BorderPane {
         StackPane imgPreviewBox = new StackPane(imgPreview);
         imgPreviewBox.setMinSize(48, 48);
         imgPreviewBox.setMaxSize(48, 48);
-        imgPreviewBox.setStyle("-fx-background-color: #F3F4F6; -fx-border-color: #D1D5DB; -fx-border-radius: 6; -fx-background-radius: 6;");
+        imgPreviewBox.setStyle("-fx-background-color: -color-bg-subtle; -fx-border-color: -color-border-default; -fx-border-radius: 6; -fx-background-radius: 6;");
 
         Runnable atualizarPreview = () -> {
             String raw = txtImagemUrl.getText() == null ? "" : txtImagemUrl.getText().trim();
@@ -387,10 +395,10 @@ public class ProdutoFormView extends BorderPane {
         lblLucroPreview.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #217346;");
         lblPrecoIvaPreview.setStyle("-fx-font-weight: bold; -fx-font-size: 12.5px; -fx-text-fill: #1E40AF;");
 
-        HBox summaryBox = new HBox(18, lblLucroPreview, lblPrecoIvaPreview);
+        HBox summaryBox = new HBox(20, lblLucroPreview, lblPrecoIvaPreview);
         summaryBox.setAlignment(Pos.CENTER_LEFT);
-        summaryBox.setPadding(new Insets(8, 12, 8, 12));
-        summaryBox.setStyle("-fx-background-color: #F4F9F6; -fx-border-color: #CBE2D3; -fx-border-radius: 6; -fx-background-radius: 6;");
+        summaryBox.setPadding(new Insets(10, 14, 10, 14));
+        summaryBox.setStyle("-fx-background-color: -color-bg-subtle; -fx-border-color: -color-border-default; -fx-border-radius: 8; -fx-background-radius: 8;");
 
         int r = 0;
         g.addRow(r++, formLabel("Custo (Compra)", Feather.SHOPPING_BAG), txtCusto,
@@ -399,9 +407,6 @@ public class ProdutoFormView extends BorderPane {
         g.addRow(r++, formLabel("Preço Venda *", Feather.DOLLAR_SIGN), txtPreco,
                       formLabel("Imposto (IVA) *", Feather.PERCENT),   cbImposto);
 
-        g.addRow(r++, formLabel("Fornecedor", Feather.TRUCK), cbFornecedor,
-                      new Label(), new Label());
-
         g.add(summaryBox, 0, r, 4, 1);
 
         return g;
@@ -409,18 +414,24 @@ public class ProdutoFormView extends BorderPane {
 
     // ── Footer ────────────────────────────────────────────────────────────────
     private HBox buildFooter() {
-        Button btnSalvar = new Button("Guardar", new FontIcon(Feather.SAVE));
+        Label hint = new Label("* Campos obrigatórios");
+        hint.getStyleClass().addAll(Styles.TEXT_MUTED, Styles.SMALL);
+
+        Button btnRepor = new Button("Repor", new FontIcon(Feather.ROTATE_CCW));
+        btnRepor.getStyleClass().add(Styles.BUTTON_OUTLINED);
+        btnRepor.setOnAction(e -> preload());
+
+        Button btnSalvar = new Button(isEdit ? "Guardar Alterações" : "Criar Produto", new FontIcon(Feather.SAVE));
         btnSalvar.getStyleClass().addAll(Styles.SUCCESS);
         btnSalvar.setDefaultButton(true);
         btnSalvar.setOnAction(e -> handleSave());
 
-
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox footer = new HBox(10, spacer, btnSalvar);
+        HBox footer = new HBox(10, hint, spacer, btnRepor, btnSalvar);
         footer.setAlignment(Pos.CENTER_RIGHT);
-        footer.setPadding(new Insets(15, 20, 15, 20));
+        footer.setPadding(new Insets(12, 22, 14, 22));
         footer.setStyle("-fx-border-color: -color-border-default; -fx-border-width: 1 0 0 0; -fx-background-color: -color-bg-default;");
         return footer;
     }
@@ -676,14 +687,18 @@ public class ProdutoFormView extends BorderPane {
     // ── Helpers ───────────────────────────────────────────────────────────────
     private static GridPane sectionGrid() {
         GridPane g = new GridPane();
-        g.setHgap(15);
-        g.setVgap(15);
-        g.setPadding(new Insets(15));
-        
-        ColumnConstraints c1 = new ColumnConstraints(120);
-        ColumnConstraints c2 = new ColumnConstraints(); c2.setHgrow(Priority.ALWAYS);
-        ColumnConstraints c3 = new ColumnConstraints(120);
-        ColumnConstraints c4 = new ColumnConstraints(); c4.setHgrow(Priority.ALWAYS);
+        g.setHgap(14);
+        g.setVgap(14);
+        g.setPadding(new Insets(12));
+
+        ColumnConstraints c1 = new ColumnConstraints();
+        c1.setMinWidth(116);
+        ColumnConstraints c2 = new ColumnConstraints();
+        c2.setHgrow(Priority.ALWAYS);
+        ColumnConstraints c3 = new ColumnConstraints();
+        c3.setMinWidth(116);
+        ColumnConstraints c4 = new ColumnConstraints();
+        c4.setHgrow(Priority.ALWAYS);
         g.getColumnConstraints().addAll(c1, c2, c3, c4);
         return g;
     }

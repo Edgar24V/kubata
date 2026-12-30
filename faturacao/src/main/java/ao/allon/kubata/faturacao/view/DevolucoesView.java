@@ -221,14 +221,20 @@ public class DevolucoesView extends VBox {
         colNumero.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(cell.getValue().getNumero()));
 
         TableColumn<Devolucao, String> colCliente = new TableColumn<>("Cliente");
-        colCliente.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(cell.getValue().getCliente().getNome()));
+        colCliente.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(
+                cell.getValue().getCliente() != null && cell.getValue().getCliente().getNome() != null
+                        ? cell.getValue().getCliente().getNome()
+                        : "-"));
 
         TableColumn<Devolucao, String> colData = new TableColumn<>("Data Solicitação");
         colData.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(
-                cell.getValue().getDataSolicitacao().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))));
+                cell.getValue().getDataSolicitacao() != null
+                        ? cell.getValue().getDataSolicitacao().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"))
+                        : "-"));
 
         TableColumn<Devolucao, String> colStatus = new TableColumn<>("Status");
-        colStatus.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(cell.getValue().getStatus().getDescricao()));
+        colStatus.setCellValueFactory(cell -> new javafx.beans.property.SimpleStringProperty(
+                cell.getValue().getStatus() != null ? cell.getValue().getStatus().getDescricao() : "-"));
         colStatus.setCellFactory(col -> new TableCell<>() {
             @Override
             protected void updateItem(String item, boolean empty) {
@@ -403,11 +409,14 @@ public class DevolucoesView extends VBox {
     }
 
     private void handleNovaSolicitacao() {
-        NovaDevolucaoView view = new NovaDevolucaoView(devolucaoService, faturaService, clienteService, produtoService, modalService);
+        NovaDevolucaoView view = new NovaDevolucaoView(
+                devolucaoService, faturaService, clienteService, produtoService, modalService,
+                this::refreshAsync);
         modalService.create()
                 .title("Nova Solicitação de Devolução")
                 .content(view)
                 .dynamicSize()
+                .withCloseButton()
                 .buildAndShow();
     }
 
@@ -422,26 +431,79 @@ public class DevolucoesView extends VBox {
             return;
         }
 
+        Label lblResumo = new Label(
+                "Cliente: " + (selected.getCliente() != null && selected.getCliente().getNome() != null
+                        ? selected.getCliente().getNome() : "-")
+                        + "\nFatura Origem: " + (selected.getFaturaOrigem() != null
+                        ? selected.getFaturaOrigem().getNumero() : "-")
+        );
+        lblResumo.getStyleClass().add(Styles.TEXT_MUTED);
+        lblResumo.setWrapText(true);
+
         TextArea txtParecer = new TextArea();
-        txtParecer.setPromptText("Insira o parecer técnico...");
-        
-        VBox content = new VBox(10, new Label("Parecer da Análise:"), txtParecer);
-        
+        txtParecer.setPromptText("Insira o parecer técnico da análise (opcional)...");
+        txtParecer.setPrefRowCount(3);
+
+        Runnable closeCurrentModal = () -> {
+            var mm = AlertUtils.getModalManager();
+            if (mm != null) {
+                mm.hideModal();
+            }
+        };
+
+        Button btnCancelar = new Button("Cancelar");
+        btnCancelar.getStyleClass().add(Styles.BUTTON_OUTLINED);
+        btnCancelar.setOnAction(e -> closeCurrentModal.run());
+
+        Button btnRejeitar = new Button("Rejeitar", IconUtils.icon(Feather.X_CIRCLE, IconUtils.SIZE_SMALL));
+        btnRejeitar.getStyleClass().add(Styles.DANGER);
+        btnRejeitar.setOnAction(e -> {
+            try {
+                devolucaoService.analisarSolicitacao(selected.getId(), false, txtParecer.getText());
+                closeCurrentModal.run();
+                refreshAsync();
+                AlertUtils.showInfoAlert("Devolução Rejeitada",
+                        "A devolução " + selected.getNumero() + " foi rejeitada.");
+            } catch (Exception ex) {
+                AlertUtils.showExceptionAlert("Erro", "Não foi possível rejeitar a devolução.", ex);
+            }
+        });
+
+        Button btnAprovar = new Button("Aprovar", IconUtils.icon(Feather.CHECK_CIRCLE, IconUtils.SIZE_SMALL));
+        btnAprovar.getStyleClass().add(Styles.SUCCESS);
+        btnAprovar.setDefaultButton(true);
+        btnAprovar.setOnAction(e -> {
+            try {
+                devolucaoService.analisarSolicitacao(selected.getId(), true, txtParecer.getText());
+                closeCurrentModal.run();
+                refreshAsync();
+                AlertUtils.showInfoAlert("Devolução Aprovada",
+                        "A devolução " + selected.getNumero() + " foi aprovada.\n\n"
+                                + "Agora pode selecioná-la e clicar em \"Processar (Gerar NC)\".");
+            } catch (Exception ex) {
+                AlertUtils.showExceptionAlert("Erro", "Não foi possível aprovar a devolução.", ex);
+            }
+        });
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox actions = new HBox(10, btnCancelar, spacer, btnRejeitar, btnAprovar);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        actions.setPadding(new Insets(8, 0, 0, 0));
+
+        VBox content = new VBox(12,
+                lblResumo,
+                new Separator(),
+                new Label("Parecer da Análise:"),
+                txtParecer,
+                actions);
+        content.setPadding(new Insets(4, 0, 2, 0));
+        content.setPrefWidth(460);
+
         modalService.create()
                 .title("Análise de Devolução " + selected.getNumero())
                 .content(content)
                 .autoSize()
-                .withCustomButton("Aprovar", () -> {
-                    devolucaoService.analisarSolicitacao(selected.getId(), true, txtParecer.getText());
-                    refreshAsync();
-                    AlertUtils.showInfoAlert("Sucesso", "Devolução aprovada.");
-                }, Styles.SUCCESS)
-                .withCustomButton("Rejeitar", () -> {
-                    devolucaoService.analisarSolicitacao(selected.getId(), false, txtParecer.getText());
-                    refreshAsync();
-                    AlertUtils.showInfoAlert("Sucesso", "Devolução rejeitada.");
-                }, Styles.DANGER)
-                .withCancelButton("Cancelar")
                 .buildAndShow();
     }
 
