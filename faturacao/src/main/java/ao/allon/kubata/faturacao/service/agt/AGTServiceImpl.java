@@ -36,8 +36,7 @@ public class AGTServiceImpl implements AGTService {
                 data.totalAmount().doubleValue(),
                 previousHash);
         
-        // Log para auditoria/debug da string a assinar (CRÍTICO para validação AGT)
-        logger.info("AGT Signing String: [" + contentToSign + "]");
+        // Não registar a string fiscal completa: contém identificadores, valores e hashes.
 
         Signature signature = Signature.getInstance(SIGNATURE_ALGORITHM);
         signature.initSign(privateKey);
