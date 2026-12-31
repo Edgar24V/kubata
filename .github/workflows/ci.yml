@@ -1,0 +1,50 @@
+name: Kubata CI
+
+on:
+  push:
+    branches:
+      - main
+      - "fix/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kubata-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    name: Windows · Java 21 · Maven verify
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Prepare shared SQLite directory
+        shell: pwsh
+        run: |
+          $sqliteDirectory = Join-Path $env:USERPROFILE "Kubata"
+          New-Item -ItemType Directory -Force -Path $sqliteDirectory | Out-Null
+          Write-Host "SQLite runner directory: $sqliteDirectory"
+
+      - name: Verify toolchain
+        shell: pwsh
+        run: |
+          java --version
+          mvn --version
+
+      - name: Build and run all module tests
+        run: mvn --batch-mode --no-transfer-progress --fail-at-end verify
