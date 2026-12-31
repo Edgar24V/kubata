@@ -9,9 +9,9 @@
 - Uma instalação sem licença não assume a edição Professional.
 - Migrações novas desativam apenas a licença histórica de demonstração `Kubata` sem chave, preservando licenças de clientes.
 - O POS recusa aprovar cartões em modo simulado ou desconhecido quando `prod` está ativo.
-- A integração AGT deixa de devolver respostas simuladas em produção, exige endpoint e API key fornecidos oficialmente e não apresenta NIF não consultado como validado.
+- A integração AGT deixa de devolver respostas simuladas em produção, exige endpoint e API key fornecidos oficialmente e não apresenta qualquer NIF não consultado como validado, incluindo o NIF especial de Consumidor Final.
 - A assinatura fiscal em produção bloqueia assinaturas de desenvolvimento e HMAC; exige certificado RSA/PKCS#12 configurado.
-- O exportador SAF-T deixa de inventar `0000/AGT/2024`; sem número oficial de validação do software, não exporta.
+- O exportador SAF-T deixa de inventar `0000/AGT/2024`; em produção exige número não demonstrativo e confirmação documental explícita via `KUBATA_AGT_VALIDATION_VERIFIED=true` (desativada por defeito).
 - O perfil PostgreSQL de produção não contém endpoint, credencial, NIF ou certificado AGT fictício; o envio AGT permanece desativado por defeito.
 - O guia de deploy foi alinhado para Java 21.
 

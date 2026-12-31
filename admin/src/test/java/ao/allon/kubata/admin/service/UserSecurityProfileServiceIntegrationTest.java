@@ -1,10 +1,14 @@
 package ao.allon.kubata.admin.service;
 
 import ao.allon.kubata.core.domain.Empresa;
+import ao.allon.kubata.core.domain.LicencaEdicao;
+import ao.allon.kubata.core.domain.ModuloAtivo;
 import ao.allon.kubata.core.domain.Role;
 import ao.allon.kubata.core.domain.User;
 import ao.allon.kubata.core.domain.UserSecurityProfile;
 import ao.allon.kubata.core.repository.EmpresaRepository;
+import ao.allon.kubata.core.repository.LicencaEdicaoRepository;
+import ao.allon.kubata.core.repository.ModuloAtivoRepository;
 import ao.allon.kubata.core.repository.UserRepository;
 import ao.allon.kubata.core.repository.UserSecurityProfileRepository;
 import ao.allon.kubata.core.service.SecurityService;
@@ -44,6 +48,12 @@ class UserSecurityProfileServiceIntegrationTest {
     private UserSecurityProfileRepository profileRepository;
 
     @Autowired
+    private LicencaEdicaoRepository licencaEdicaoRepository;
+
+    @Autowired
+    private ModuloAtivoRepository moduloAtivoRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Test
@@ -78,6 +88,17 @@ class UserSecurityProfileServiceIntegrationTest {
         outraEmpresa.setNif("SEC2-" + System.nanoTime());
         outraEmpresa.setAtiva(true);
         outraEmpresa = empresaRepository.saveAndFlush(outraEmpresa);
+
+        // O controlo de módulos combina a restrição individual com a licença da instalação.
+        // Este teste precisa de FINANCEIRO e VENDAS licenciados para provar que o perfil
+        // individual permite o primeiro e bloqueia o segundo.
+        LicencaEdicao licenca = new LicencaEdicao();
+        licenca.setEdicao("PROFESSIONAL");
+        licenca.setTitular("Fixture de integração");
+        licenca.setAtiva(true);
+        licenca = licencaEdicaoRepository.saveAndFlush(licenca);
+        moduloAtivoRepository.saveAndFlush(new ModuloAtivo(licenca.getEdicao(), "FINANCEIRO", true));
+        moduloAtivoRepository.saveAndFlush(new ModuloAtivo(licenca.getEdicao(), "VENDAS", true));
 
         UserSecurityProfile request = new UserSecurityProfile();
         request.setLoginEnabled(true);

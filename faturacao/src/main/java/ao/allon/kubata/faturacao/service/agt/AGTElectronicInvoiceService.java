@@ -201,16 +201,16 @@ public class AGTElectronicInvoiceService {
         if (cleanNif.length() != 9 && cleanNif.length() != 10) {
             return new NifValidationResult(false, "NIF deve ter 9 ou 10 dígitos", null, cleanNif);
         }
-        if (cleanNif.startsWith("999")) {
-            return new NifValidationResult(true, "Consumidor final", "Consumidor Final", cleanNif);
-        }
-        
-        // A consulta oficial de NIF ainda não está implementada. Em produção,
-        // não transformar uma validação apenas sintática num resultado fiscal positivo.
+        // Sem consulta oficial não declarar qualquer NIF como validado em produção,
+        // incluindo o NIF reservado/sintético usado para Consumidor Final.
         if (isProduction()) {
             return new NifValidationResult(false,
                     "Validação oficial do NIF indisponível: integração AGT por homologar.",
                     null, cleanNif);
+        }
+
+        if (cleanNif.startsWith("999")) {
+            return new NifValidationResult(true, "Consumidor final", "Consumidor Final", cleanNif);
         }
         return new NifValidationResult(true, "NIF válido (modo simulação)", null, cleanNif);
     }

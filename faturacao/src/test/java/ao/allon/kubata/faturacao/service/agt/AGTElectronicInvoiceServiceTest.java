@@ -64,6 +64,18 @@ class AGTElectronicInvoiceServiceTest {
     }
 
     @Test
+    void producaoNaoValidaNifDeConsumidorFinalSemConsultaOficial() {
+        AGTElectronicInvoiceService service = new AGTElectronicInvoiceService(
+                mock(AGTInvoiceMapperService.class), mock(JWSDigitalSignatureService.class));
+        ReflectionTestUtils.setField(service, "environment", ambienteProd());
+
+        var result = service.validateNif("999123456");
+
+        assertFalse(result.valid());
+        assertTrue(result.message().contains("indisponível"));
+    }
+
+    @Test
     void producaoNaoSubstituiFalhaDeAssinaturaPorPlaceholder() {
         JWSDigitalSignatureService signatures = mock(JWSDigitalSignatureService.class);
         when(signatures.signDocument(anyString(), anyString(), any(BigDecimal.class), anyString(), anyString()))

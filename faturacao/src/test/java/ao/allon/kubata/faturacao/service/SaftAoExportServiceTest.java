@@ -9,6 +9,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.env.MockEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.File;
 import java.math.BigDecimal;
@@ -58,6 +60,32 @@ public class SaftAoExportServiceTest {
         try {
             assertThrows(IllegalStateException.class,
                     () -> saftAoExportService.exportFullSaft(tempFile, hoje, hoje));
+            assertEquals(0L, Files.size(tempFile.toPath()));
+        } finally {
+            tempFile.delete();
+        }
+    }
+
+    @Test
+    void producaoBloqueiaExportacaoSemConfirmacaoDoNumeroOficial() throws Exception {
+        Empresa empresa = new Empresa();
+        empresa.setNif("123456789");
+        empresa.setNome("Empresa de Teste");
+        empresa.setNumeroCertificadoAGT("AGT-987654-2026");
+        when(empresaService.getDadosEmpresa()).thenReturn(empresa);
+        when(saftValidatorService.validateForExport(any(), any())).thenReturn(Collections.emptyList());
+
+        MockEnvironment environment = new MockEnvironment();
+        environment.setActiveProfiles("prod");
+        ReflectionTestUtils.setField(saftAoExportService, "environment", environment);
+        ReflectionTestUtils.setField(saftAoExportService, "numeroValidacaoSoftwareVerificado", false);
+
+        LocalDate hoje = LocalDate.now();
+        File tempFile = File.createTempFile("saft_validacao_nao_confirmada", ".xml");
+        try {
+            IllegalStateException erro = assertThrows(IllegalStateException.class,
+                    () -> saftAoExportService.exportFullSaft(tempFile, hoje, hoje));
+            assertTrue(erro.getMessage().contains("KUBATA_AGT_VALIDATION_VERIFIED"));
             assertEquals(0L, Files.size(tempFile.toPath()));
         } finally {
             tempFile.delete();

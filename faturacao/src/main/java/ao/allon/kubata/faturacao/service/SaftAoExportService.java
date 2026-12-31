@@ -11,6 +11,9 @@ import ao.allon.kubata.faturacao.repository.ClienteRepository;
 import ao.allon.kubata.faturacao.repository.ImpostoRepository;
 import ao.allon.kubata.faturacao.repository.ReciboRepository;
 import ao.allon.kubata.faturacao.repository.MotivoIsencaoRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +26,9 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Service
@@ -37,6 +42,12 @@ public class SaftAoExportService {
     private final ReciboRepository reciboRepository;
     private final MotivoIsencaoRepository motivoIsencaoRepository;
     private final SaftValidatorService saftValidatorService;
+
+    @Value("${agt.software.validation.verified:false}")
+    private boolean numeroValidacaoSoftwareVerificado;
+
+    @Autowired(required = false)
+    private Environment environment;
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -164,6 +175,28 @@ public class SaftAoExportService {
                             + "O SAF-T não será exportado com um identificador fictício."
             );
         }
+        if (isProduction() && isPlaceholderValidationNumber(numeroValidacao)) {
+            throw new IllegalStateException(
+                    "O número de validação do software contém um identificador de demonstração. "
+                            + "Informe o número oficial atribuído pela AGT."
+            );
+        }
+        if (isProduction() && !numeroValidacaoSoftwareVerificado) {
+            throw new IllegalStateException(
+                    "A exportação SAF-T em produção está bloqueada até à confirmação documental do número oficial "
+                            + "de validação da AGT. Configure KUBATA_AGT_VALIDATION_VERIFIED=true apenas após essa confirmação."
+            );
+        }
+    }
+
+    private boolean isProduction() {
+        return environment != null
+                && Arrays.stream(environment.getActiveProfiles()).anyMatch("prod"::equalsIgnoreCase);
+    }
+
+    private boolean isPlaceholderValidationNumber(String value) {
+        String normalized = value.trim().toUpperCase(Locale.ROOT);
+        return normalized.matches(".*(TESTE?|DEMO|EXEMPLO|PLACEHOLDER|PREENCHER|PENDENTE|N/?A|X{4,}).*");
     }
 
     private void writeHeader(PrintWriter out, Empresa empresa, LocalDate startDate, LocalDate endDate) {
