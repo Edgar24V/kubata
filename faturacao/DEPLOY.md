@@ -41,6 +41,9 @@ export DB_PASSWORD=<SUA_SENHA>
 export DB_SCHEMA=public
 export KUBATA_LICENCA_PUBLIC_KEY='<CHAVE_PUBLICA_ED25519>'
 export KUBATA_AGT_API_ENABLED=false
+export KUBATA_AGT_VALIDATION_VERIFIED=false
+# Definir true apenas depois de confirmar documentalmente o número oficial AGT
+# guardado nos dados da empresa emitente.
 # Só depois da homologação: KUBATA_AGT_API_URL, KUBATA_AGT_API_KEY,
 # KUBATA_AGT_CERTIFICADO_PATH, KUBATA_AGT_CERTIFICADO_PASSWORD
 ```
@@ -90,4 +93,4 @@ O pipeline de testes valida automaticamente a integridade dos scripts:
 
 ## Bloqueio de produção fiscal
 
-O perfil `prod` não inclui endpoints, credenciais, NIF, certificado ou número de validação fictícios. O envio AGT fica desativado por defeito. Antes de emitir documentos reais, é obrigatório configurar os dados oficiais, concluir homologação AGT, validar SAF-T (AO) com o XSD/validador oficial e testar instalação, migração e restauro em PostgreSQL real. Build verde não equivale a certificação fiscal.
+O perfil `prod` não inclui endpoints, credenciais, NIF, certificado ou número de validação fictícios. O envio AGT fica desativado por defeito. A exportação SAF-T em produção exige `KUBATA_AGT_VALIDATION_VERIFIED=true`, que só deve ser definido depois de confirmar documentalmente o número oficial guardado nos dados da empresa. Antes de emitir documentos reais, é obrigatório configurar os dados oficiais, concluir homologação AGT, validar SAF-T (AO) com o XSD/validador oficial e testar instalação, migração e restauro em PostgreSQL real. Build verde não equivale a certificação fiscal.
